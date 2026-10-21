@@ -4,6 +4,8 @@ iPad 向けのマンガネーム編集アプリ（Next.js + TypeScript）。
 
 iPhone / Android 対応は後回しにし、**iPad の画面サイズと操作性**を優先しています。保存は端末内の IndexedDB / OPFS のみです。
 
+![スクリーンショット](docs/screenshot.png)
+
 ## 対象環境
 
 - iPadOS 17 以降の Safari（Apple Pencil）
