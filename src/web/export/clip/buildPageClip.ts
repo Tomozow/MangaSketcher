@@ -39,6 +39,7 @@ import {
   verticalTextMetrics,
   horizontalTextMetrics,
 } from './textTlv';
+import { setComicPageColumns, type ComicPageInfo } from './workCmc';
 
 export interface ClipPageTextInput {
   content: string;
@@ -135,6 +136,8 @@ export interface BuildPageClipInput {
   templatePreviewRgba?: Uint8Array;
   /** Skip compositing and write this PNG into CanvasPreview as-is. */
   previewPng?: Uint8Array;
+  /** Make this a page of a .cmc work (multi-page export). */
+  comicPage?: ComicPageInfo;
 }
 
 export function buildPageClip(input: BuildPageClipInput): Uint8Array {
@@ -180,6 +183,9 @@ export function buildPageClip(input: BuildPageClipInput): Uint8Array {
       });
     writeCanvasPreview(db, previewPng);
 
+    if (input.comicPage) {
+      setComicPageColumns(db, input.comicPage);
+    }
     setCanvasCurrentLayer(db, CLIP_LINEART_LAYER_ID);
     setLayerSelect(db, CLIP_LINEART_LAYER_ID);
     rebuildExternalChunk(db, extas);

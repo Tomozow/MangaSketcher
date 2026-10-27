@@ -9,6 +9,7 @@ import {
   CLIP_CANVAS_WIDTH,
   CLIP_SQL_WASM_URL,
   CLIP_TEMPLATE_URL,
+  CLIP_WORK_TEMPLATE_URL,
 } from './exportConstants';
 
 export function clipAssetUrl(path: string, origin = clipAssetOrigin()): string {
@@ -36,15 +37,25 @@ export function loadSqlJs(): Promise<SqlJsStatic> {
   return sqlPromise;
 }
 
-let templatePromise: Promise<Uint8Array> | null = null;
-export function loadClipTemplate(): Promise<Uint8Array> {
-  templatePromise ??= fetch(clipAssetUrl(CLIP_TEMPLATE_URL)).then(async (res) => {
+function fetchAsset(url: string): Promise<Uint8Array> {
+  return fetch(clipAssetUrl(url)).then(async (res) => {
     if (!res.ok) {
       throw new Error(`template fetch failed: ${res.status}`);
     }
     return new Uint8Array(await res.arrayBuffer());
   });
+}
+
+let templatePromise: Promise<Uint8Array> | null = null;
+export function loadClipTemplate(): Promise<Uint8Array> {
+  templatePromise ??= fetchAsset(CLIP_TEMPLATE_URL);
   return templatePromise;
+}
+
+let workTemplatePromise: Promise<Uint8Array> | null = null;
+export function loadClipWorkTemplate(): Promise<Uint8Array> {
+  workTemplatePromise ??= fetchAsset(CLIP_WORK_TEMPLATE_URL);
+  return workTemplatePromise;
 }
 
 let scaleCtx: OffscreenCanvasRenderingContext2D | null = null;

@@ -11,15 +11,18 @@ import { CSFCHUNK_MAGIC_BYTES, parseClip } from '../container';
 import { CLIP_CANVAS_HEIGHT, CLIP_CANVAS_WIDTH } from '../exportConstants';
 
 const TEMPLATE_PATH = join(process.cwd(), 'public', 'clip-export-template.clip');
+const WORK_TEMPLATE_PATH = join(process.cwd(), 'public', 'clip-export-work-template.cmc');
 
 let sql: SqlJsStatic;
 let templateBytes: Uint8Array;
+let workTemplateBytes: Uint8Array;
 
 beforeAll(async () => {
   const require = createRequire(import.meta.url);
   const wasmPath = require.resolve('sql.js/dist/sql-wasm.wasm');
   sql = await initSqlJs({ locateFile: () => wasmPath });
   templateBytes = new Uint8Array(readFileSync(TEMPLATE_PATH));
+  workTemplateBytes = new Uint8Array(readFileSync(WORK_TEMPLATE_PATH));
 });
 
 const BOX: Rect = { x: 700, y: 100, width: 300, height: 400 };
@@ -31,7 +34,10 @@ function makeStart(overrides: Partial<ClipExportStartMessage> = {}): ClipExportS
     rasterWidth: 1200,
     rasterHeight: 1700,
     folderName: 'proj_20260830-1200_clip',
-    entryNames: ['001.clip', '002.clip'],
+    entryNames: ['page0001.clip', 'page0002.clip'],
+    workName: 'proj',
+    startsOnLeft: true,
+    title: '企画',
     pages: [
       { texts: [{ content: 'ページ一', box: { ...BOX }, fontSize: 36 }] },
       { texts: [{ content: 'ページ二', box: { ...BOX }, fontSize: 36 }] },
@@ -59,6 +65,7 @@ function createJob(inkByIndex: (ArrayBuffer | null)[]): {
   const deps: ClipExportJobDeps = {
     loadSql: async () => sql,
     loadTemplate: async () => templateBytes,
+    loadWorkTemplate: async () => workTemplateBytes,
     decodeInkPng: async (png) => {
       decoded.push(png.byteLength);
       return markerRgba();
@@ -111,11 +118,23 @@ describe('ClipExportJob', () => {
 
     const entries = unzipSync(zipBytes);
     expect(Object.keys(entries).sort()).toEqual([
-      'proj_20260830-1200_clip/001.clip',
-      'proj_20260830-1200_clip/002.clip',
+      'proj_20260830-1200_clip/page0001.clip',
+      'proj_20260830-1200_clip/page0002.clip',
+      'proj_20260830-1200_clip/proj.cmc',
     ]);
 
-    for (const bytes of Object.values(entries)) {
+    const cmc = new sql.Database(entries['proj_20260830-1200_clip/proj.cmc']!);
+    try {
+      expect(cmc.exec("SELECT LinkPath FROM CanvasNode WHERE Type = 2")[0]!.values).toEqual([
+        ['.:page0001.clip'],
+        ['.:page0002.clip'],
+      ]);
+    } finally {
+      cmc.close();
+    }
+
+    const pages = Object.entries(entries).filter(([name]) => name.endsWith('.clip'));
+    for (const [index, [, bytes]] of pages.entries()) {
       expect(startsWithMagic(bytes)).toBe(true);
       const parsed = parseClip(bytes);
       const db = new sql.Database(parsed.sqliteBytes);
@@ -124,6 +143,10 @@ describe('ClipExportJob', () => {
           'SELECT COUNT(*) FROM Layer WHERE TextLayerString IS NOT NULL',
         )[0]!.values[0]![0];
         expect(count).toBe(1);
+        // Page 1 is left, page 2 right (right binding, starts on the left).
+        expect(
+          db.exec('SELECT ComicPageIndex, ComicIsLeftPage, CropFrameOptionFlag FROM Canvas')[0]!.values,
+        ).toEqual([[index, index === 0 ? 1 : 0, index === 0 ? 2 : 4]]);
       } finally {
         db.close();
       }

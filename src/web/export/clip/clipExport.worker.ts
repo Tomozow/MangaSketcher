@@ -3,7 +3,12 @@
  * OffscreenCanvas PNG decode) into the environment-agnostic ClipExportJob.
  * Bundled by webpack via `new Worker(new URL('./clipExport.worker.ts', import.meta.url))`.
  */
-import { decodeInkPngToClipRgba, loadClipTemplate, loadSqlJs } from './clipExportBrowser';
+import {
+  decodeInkPngToClipRgba,
+  loadClipTemplate,
+  loadClipWorkTemplate,
+  loadSqlJs,
+} from './clipExportBrowser';
 import { ClipExportJob } from './clipExportJob';
 import type { ClipWorkerRequest, ClipWorkerResponse } from './clipExportProtocol';
 
@@ -22,6 +27,7 @@ scope.onmessage = (event: MessageEvent) => {
     job = new ClipExportJob({
       loadSql: loadSqlJs,
       loadTemplate: loadClipTemplate,
+      loadWorkTemplate: loadClipWorkTemplate,
       decodeInkPng: decodeInkPngToClipRgba,
       post: (message, transfer) => scope.postMessage(message, transfer ?? []),
     });

@@ -16,7 +16,8 @@ import type {
   ClipWorkerLike,
   ClipWorkerResponse,
 } from './clip/clipExportProtocol';
-import { MAX_WORKSPACE_EXPORT_PAGES, padPageIndex } from './constants';
+import { workPageFileName } from './clip/workCmc';
+import { MAX_WORKSPACE_EXPORT_PAGES } from './constants';
 import { throwIfAborted, WorkspaceExportAbortedError, WorkspaceExportError } from './errors';
 import type { ExportProgress, InkExportSource } from './exportWorkspace';
 import type { PageScopeMode } from './exportFormat';
@@ -149,7 +150,7 @@ export async function runClipExport(input: RunClipExportInput): Promise<File> {
   );
   const entryNames =
     mode === 'zip'
-      ? pageIds.map((_, i) => `${padPageIndex(i + 1)}.clip`)
+      ? pageIds.map((_, i) => workPageFileName(i))
       : [names.fileName];
 
   const start: ClipExportStartMessage = {
@@ -159,6 +160,10 @@ export async function runClipExport(input: RunClipExportInput): Promise<File> {
     rasterHeight: snapshot.rasterHeight,
     folderName: names.folderName,
     entryNames,
+    workName: stem,
+    // Workspace page 1 is a left page (layout.ts readingSpreads), so odd numbers are left.
+    startsOnLeft: firstNumber % 2 === 1,
+    title: snapshot.name,
     pages: pageIds.map((pageId) => ({
       texts: snapshot.pages[pageId]!.texts.map((t) => ({
         content: t.content,

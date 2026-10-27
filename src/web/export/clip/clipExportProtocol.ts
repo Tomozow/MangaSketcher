@@ -25,6 +25,12 @@ export interface ClipExportStartMessage {
   folderName: string;
   /** File name per page inside the ZIP (single mode: exactly one entry). */
   entryNames: string[];
+  /** ZIP mode: the pages form a CSP work `{workName}.cmc` in the ZIP folder. */
+  workName: string;
+  /** ZIP mode: the first exported page is a left page (odd workspace number). */
+  startsOnLeft: boolean;
+  /** ZIP mode: 作品名 written into the work. */
+  title: string;
   pages: ClipExportPageInput[];
 }
 

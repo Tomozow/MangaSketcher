@@ -12,11 +12,14 @@ import { buildPageClip } from './buildPageClip';
 import { readPageTemplateRgba } from './canvasPreview';
 import type { ClipExportStartMessage, ClipWorkerResponse } from './clipExportProtocol';
 import { parseClip } from './container';
+import { buildWorkCmc, isLeftPage } from './workCmc';
 import { createClipZipStream } from './zipStream';
 
 export interface ClipExportJobDeps {
   loadSql(): Promise<SqlJsStatic>;
   loadTemplate(): Promise<Uint8Array>;
+  /** Empty one-page .cmc work, for ZIP (multi-page) mode. */
+  loadWorkTemplate(): Promise<Uint8Array>;
   /** Decode a page-ink PNG into CLIP-canvas-sized RGBA (1518x2150). */
   decodeInkPng(png: ArrayBuffer): Promise<Uint8Array | null>;
   post(message: ClipWorkerResponse, transfer?: Transferable[]): void;
@@ -98,6 +101,9 @@ export class ClipExportJob {
         rasterHeight: start.rasterHeight,
         lineartRgba,
         templatePreviewRgba: this.templatePreviewRgba,
+        comicPage: zip
+          ? { position: i, left: isLeftPage(i, start.startsOnLeft), title: start.title }
+          : undefined,
       });
 
       if (zip) {
@@ -109,6 +115,14 @@ export class ClipExportJob {
     }
 
     if (zip) {
+      const cmc = buildWorkCmc({
+        sql,
+        template: await this.deps.loadWorkTemplate(),
+        pageCount: total,
+        startsOnLeft: start.startsOnLeft,
+        title: start.title,
+      });
+      zip.addFile(`${start.folderName}/${start.workName}.cmc`, cmc);
       zip.finish();
       foldChunksIntoBlobPart();
     }
