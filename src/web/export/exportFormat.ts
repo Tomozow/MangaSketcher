@@ -12,7 +12,7 @@ export const EXPORT_FORMAT_LABELS: Record<ExportFormatId, string> = {
   pack: 'バックアップZIP',
 };
 
-export function formatSkipsPagePicker(format: ExportFormatId): boolean {
+export function formatSkipsPagePicker(format: ExportFormatId): format is 'pack' | 'miniJpg' {
   return format === 'pack' || format === 'miniJpg';
 }
 

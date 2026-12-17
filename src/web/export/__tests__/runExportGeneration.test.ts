@@ -11,7 +11,6 @@ describe('runExportGeneration', () => {
       pageCount: 1,
       ids: sequentialIds('pg'),
     });
-    const pageId = doc.workspaceOrder[0]!;
     const inkEngine = {
       flushPendingEncodes: vi.fn(),
       isEncoding: () => false,

@@ -8,7 +8,6 @@ import { getDefaultOpfsStorage } from './opfs';
 import { loadProjectRasters } from './projectStore';
 import { collectRasterIds } from './rasterIds';
 import { documentRasterKey, documentRastersAreValid, metaFromDocument } from './generationSnapshot';
-import { ipadDebugLog } from '@/src/web/ipadDebugLog';
 
 export type EditorBootResult = {
   document: EditorDocument;
@@ -51,13 +50,6 @@ async function restoreLiveFromSnapshot(
   });
   // Read back: the commit assigned the revisions the restored PNGs now live under.
   const restored = (await db.getDocument(document.projectId)) ?? document;
-  ipadDebugLog({
-    sessionId: 'gen-snap',
-    hypothesisId: 'GS2',
-    location: 'editorBoot.ts:restoreLiveFromSnapshot',
-    message: 'restored live from generation snapshot',
-    data: { projectId: document.projectId },
-  });
   return restored;
 }
 

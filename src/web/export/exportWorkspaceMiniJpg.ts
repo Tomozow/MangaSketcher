@@ -4,6 +4,7 @@ import {
   canvasToJpegBytes,
   closeCanvasImage,
   createExportCanvas,
+  exportContext2D,
   decodeExportPng,
   type ExportCanvas,
 } from './composePagePng';
@@ -50,7 +51,7 @@ export async function exportWorkspaceMiniJpg(
     }
     throw err instanceof WorkspaceExportError ? err : new WorkspaceExportError();
   }
-  const ctx = sheet.getContext('2d');
+  const ctx = exportContext2D(sheet);
   if (!ctx) {
     throw new WorkspaceExportError();
   }
@@ -130,7 +131,7 @@ export async function exportWorkspaceMiniJpg(
 }
 
 type CoverDrawContext = {
-  fillStyle: string;
+  fillStyle: CanvasFillStrokeStyles['fillStyle'];
   font: string;
   textAlign: CanvasTextAlign;
   textBaseline: CanvasTextBaseline;

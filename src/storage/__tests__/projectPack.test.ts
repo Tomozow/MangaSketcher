@@ -11,7 +11,6 @@ import {
   PROJECT_PACK_FORMAT_VERSION,
   PROJECT_PACK_MAGIC,
   ProjectPackError,
-  rasterZipPathForDocumentMember,
   rasterZipPathFromClipId,
   rasterZipPathFromPageId,
   rewriteImportedDocument,
@@ -97,7 +96,6 @@ describe('buildProjectPackZip / parseProjectPackZip', () => {
       panY: 0,
       sourceTextByPage: {},
       generation: 1,
-      fileName: 'ref.pdf',
     };
     await db.putDocument(document);
 

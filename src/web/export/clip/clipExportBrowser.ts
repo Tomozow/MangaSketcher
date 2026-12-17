@@ -23,19 +23,23 @@ function clipAssetOrigin(): string {
   return 'http://localhost';
 }
 
-let sqlPromise: Promise<SqlJsStatic> | null = null;
-export function loadSqlJs(): Promise<SqlJsStatic> {
-  sqlPromise ??= (async () => {
-    const wasmUrl = clipAssetUrl(CLIP_SQL_WASM_URL);
-    const res = await fetch(wasmUrl);
-    if (!res.ok) {
-      throw new Error(`sql wasm fetch failed: ${res.status}`);
-    }
-    const wasmBinary = new Uint8Array(await res.arrayBuffer());
-    return initSqlJs({ wasmBinary, locateFile: () => wasmUrl });
-  })();
-  return sqlPromise;
+// 読込中と成功時は共有し、失敗後は再取得できるようにする。
+function cacheAsset<T>(load: () => Promise<T>): () => Promise<T> {
+  let pending: Promise<T> | undefined;
+  return () => pending ??= load().catch((error) => {
+    pending = undefined;
+    throw error;
+  });
 }
+
+export const loadSqlJs = cacheAsset(async (): Promise<SqlJsStatic> => {
+  const wasmUrl = clipAssetUrl(CLIP_SQL_WASM_URL);
+  const res = await fetch(wasmUrl);
+  if (!res.ok) {
+    throw new Error(`sql wasm fetch failed: ${res.status}`);
+  }
+  return initSqlJs({ wasmBinary: await res.arrayBuffer(), locateFile: () => wasmUrl });
+});
 
 function fetchAsset(url: string): Promise<Uint8Array> {
   return fetch(clipAssetUrl(url)).then(async (res) => {
@@ -46,17 +50,8 @@ function fetchAsset(url: string): Promise<Uint8Array> {
   });
 }
 
-let templatePromise: Promise<Uint8Array> | null = null;
-export function loadClipTemplate(): Promise<Uint8Array> {
-  templatePromise ??= fetchAsset(CLIP_TEMPLATE_URL);
-  return templatePromise;
-}
-
-let workTemplatePromise: Promise<Uint8Array> | null = null;
-export function loadClipWorkTemplate(): Promise<Uint8Array> {
-  workTemplatePromise ??= fetchAsset(CLIP_WORK_TEMPLATE_URL);
-  return workTemplatePromise;
-}
+export const loadClipTemplate = cacheAsset(() => fetchAsset(CLIP_TEMPLATE_URL));
+export const loadClipWorkTemplate = cacheAsset(() => fetchAsset(CLIP_WORK_TEMPLATE_URL));
 
 let scaleCtx: OffscreenCanvasRenderingContext2D | null = null;
 function getScaleContext(): OffscreenCanvasRenderingContext2D {

@@ -9,13 +9,13 @@ import {
   type HistoryState,
 } from '../domain';
 import { loadProject, saveProject } from '../domain/projects';
-import { appStore } from '../storage/appStore';
+import type { KeyValueStore } from '../domain/projects';
 
 function nowIso(): string {
   return new Date().toISOString();
 }
 
-export function useEditorSession(projectId: string | null) {
+export function useEditorSession(projectId: string | null, appStore: KeyValueStore) {
   const ids = useRef(sequentialIds(`live_${projectId ?? 'x'}`)).current;
   const [history, setHistory] = useState<HistoryState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +41,7 @@ export function useEditorSession(projectId: string | null) {
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, appStore]);
 
   const dispatch = useCallback(
     (action: DocumentAction | { type: 'undo' } | { type: 'redo' }) => {
@@ -70,7 +70,7 @@ export function useEditorSession(projectId: string | null) {
         clearTimeout(saveTimer.current);
       }
     };
-  }, [history]);
+  }, [history, appStore]);
 
   return { history, dispatch, error };
 }

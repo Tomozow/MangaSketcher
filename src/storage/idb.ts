@@ -12,7 +12,6 @@ import {
 } from './generationSnapshot';
 import { collectRasterIds } from './rasterIds';
 import { APP_SETTINGS_META_ID, DB_NAME, DB_VERSION, type EditorDocument, type ProjectMeta } from './types';
-import { ipadDebugLog } from '@/src/web/ipadDebugLog';
 
 export type ProjectExportSnapshot = {
   document: EditorDocument;
@@ -157,14 +156,6 @@ function openBrowserDatabase(allowReset = true): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onerror = () => reject(request.error ?? new Error('indexedDB.open failed'));
-    request.onblocked = () => {
-      ipadDebugLog({
-        sessionId: 'gen-snap',
-        hypothesisId: 'GS3',
-        location: 'idb.ts:openBrowserDatabase',
-        message: 'indexedDB.open blocked (another tab holds an older version)',
-      });
-    };
     request.onupgradeneeded = (event) => {
       ensureObjectStores(request.result);
       backupPreV3Documents(request.transaction!, event.oldVersion);
@@ -205,20 +196,6 @@ function tx<T>(
     try {
       transaction = db.transaction(storeNames, mode);
     } catch (err) {
-      // #region agent log
-      ipadDebugLog({
-        sessionId: 'adcc47',
-        ingest: 'http://127.0.0.1:7901/ingest/54982627-aba6-43f1-b873-18d991fc1426',
-        hypothesisId: 'F',
-        location: 'idb.ts:tx',
-        message: 'db.transaction threw',
-        data: {
-          name: err instanceof Error ? err.name : typeof err,
-          msg: err instanceof Error ? err.message : String(err),
-          mode,
-        },
-      });
-      // #endregion
       reject(err);
       return;
     }
@@ -301,51 +278,24 @@ function deletePrefixWithCursor(
 }
 
 export class BrowserStorageDatabase implements StorageDatabase {
-  private dbPromise: Promise<IDBDatabase>;
-  private connection: IDBDatabase | null = null;
+  constructor(private readonly dbPromise: Promise<IDBDatabase> = openBrowserDatabase()) {}
 
-  constructor(dbPromise?: Promise<IDBDatabase>) {
-    this.dbPromise = (dbPromise ?? openBrowserDatabase()).then((db) => {
-      this.connection = db;
-      return db;
+  close(): void {
+    // 保存と切断を同じ Promise に登録する。pagehide 直前の保存が先に
+    // トランザクションを開始すれば、IndexedDB はその完了を待って閉じる。
+    void this.dbPromise.then(db => db.close(), () => {
+      // 接続自体に失敗した場合は閉じる対象がない。
     });
   }
 
-  close(): void {
-    this.connection?.close();
-    this.connection = null;
-    void this.dbPromise
-      .then((db) => {
-        db.close();
-      })
-      .catch(() => {});
-  }
-
-  private async db(): Promise<IDBDatabase> {
-    return this.dbPromise;
-  }
-
   async listMeta(): Promise<ProjectMeta[]> {
-    const db = await this.db();
+    const db = await this.dbPromise;
     const pending = metaWarmup;
     metaWarmup = null;
     if (pending) {
       try {
         return projectMetaOnly(await pending);
       } catch (err) {
-        // #region agent log
-        ipadDebugLog({
-          sessionId: 'adcc47',
-          ingest: 'http://127.0.0.1:7901/ingest/54982627-aba6-43f1-b873-18d991fc1426',
-          hypothesisId: 'A',
-          location: 'idb.ts:listMeta',
-          message: 'metaWarmup failed, falling back',
-          data: {
-            name: err instanceof Error ? err.name : typeof err,
-            msg: err instanceof Error ? err.message : String(err),
-          },
-        });
-        // #endregion
         return projectMetaOnly(await collectStore(db, META, (cursor) => cursor.value as ProjectMeta));
       }
     }
@@ -353,62 +303,62 @@ export class BrowserStorageDatabase implements StorageDatabase {
   }
 
   async getMeta(id: string): Promise<ProjectMeta | undefined> {
-    const db = await this.db();
+    const db = await this.dbPromise;
     const value = await tx(db, [META], 'readonly', ({ meta }) => meta.get(id));
     return value as ProjectMeta | undefined;
   }
 
   async putMeta(meta: ProjectMeta): Promise<void> {
-    const db = await this.db();
+    const db = await this.dbPromise;
     await tx(db, [META], 'readwrite', ({ meta: store }) => store.put(meta));
   }
 
   async deleteMeta(id: string): Promise<void> {
-    const db = await this.db();
+    const db = await this.dbPromise;
     await tx(db, [META], 'readwrite', ({ meta: store }) => store.delete(id));
   }
 
   async getDocument(id: string): Promise<EditorDocument | undefined> {
-    const db = await this.db();
+    const db = await this.dbPromise;
     const stored = await tx(db, [DOCUMENTS], 'readonly', ({ documents }) => documents.get(id));
     return stripStoredDocument(stored);
   }
 
   async putDocument(doc: EditorDocument): Promise<void> {
-    const db = await this.db();
+    const db = await this.dbPromise;
     await tx(db, [DOCUMENTS], 'readwrite', ({ documents }) =>
       documents.put({ ...doc, id: doc.projectId }),
     );
   }
 
   async deleteDocument(id: string): Promise<void> {
-    const db = await this.db();
+    const db = await this.dbPromise;
     await tx(db, [DOCUMENTS], 'readwrite', ({ documents }) => documents.delete(id));
   }
 
   async getRaster(rasterId: string): Promise<ArrayBuffer | undefined> {
-    const db = await this.db();
+    const db = await this.dbPromise;
     const stored = await tx(db, [RASTERS], 'readonly', ({ rasters }) => rasters.get(rasterId));
     return rasterToArrayBuffer(stored);
   }
 
   async putRaster(rasterId: string, png: ArrayBuffer): Promise<void> {
-    const db = await this.db();
+    const db = await this.dbPromise;
     await tx(db, [RASTERS], 'readwrite', ({ rasters }) => rasters.put({ rasterId, png }));
   }
 
   async deleteRaster(rasterId: string): Promise<void> {
-    const db = await this.db();
+    const db = await this.dbPromise;
     await tx(db, [RASTERS], 'readwrite', ({ rasters }) => rasters.delete(rasterId));
   }
 
   async listRasterIds(): Promise<string[]> {
-    const db = await this.db();
+    const db = await this.dbPromise;
     return collectStore(db, RASTERS, (cursor) => cursor.key as string);
   }
 
   async getSnapshotDocument(id: string): Promise<EditorDocument | undefined> {
-    const db = await this.db();
+    const db = await this.dbPromise;
     if (!db.objectStoreNames.contains(DOCUMENT_SNAPSHOTS)) {
       return undefined;
     }
@@ -419,7 +369,7 @@ export class BrowserStorageDatabase implements StorageDatabase {
   }
 
   async getSnapshotRaster(rasterId: string): Promise<ArrayBuffer | undefined> {
-    const db = await this.db();
+    const db = await this.dbPromise;
     if (!db.objectStoreNames.contains(RASTER_SNAPSHOTS)) {
       return undefined;
     }
@@ -430,7 +380,7 @@ export class BrowserStorageDatabase implements StorageDatabase {
   }
 
   async listSnapshotRasterIds(): Promise<string[]> {
-    const db = await this.db();
+    const db = await this.dbPromise;
     if (!db.objectStoreNames.contains(RASTER_SNAPSHOTS)) {
       return [];
     }
@@ -445,7 +395,7 @@ export class BrowserStorageDatabase implements StorageDatabase {
   async commitDocumentGeneration(
     input: CommitDocumentGenerationInput,
   ): Promise<CommitDocumentGenerationResult> {
-    const db = await this.db();
+    const db = await this.dbPromise;
     const projectId = input.document.projectId;
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction([RASTERS, DOCUMENTS, DOCUMENT_SNAPSHOTS, META], 'readwrite');
@@ -495,7 +445,7 @@ export class BrowserStorageDatabase implements StorageDatabase {
   }
 
   async deleteProjectRecords(projectId: string): Promise<void> {
-    const db = await this.db();
+    const db = await this.dbPromise;
     await new Promise<void>((resolve, reject) => {
       const storeNames: StoreName[] = [RASTERS, DOCUMENTS, META];
       if (db.objectStoreNames.contains(DOCUMENT_SNAPSHOTS)) {
@@ -552,7 +502,7 @@ export class BrowserStorageDatabase implements StorageDatabase {
   }
 
   async readProjectExportSnapshot(projectId: string): Promise<ProjectExportSnapshot | null> {
-    const db = await this.db();
+    const db = await this.dbPromise;
     return new Promise((resolve, reject) => {
       const transaction = db.transaction([DOCUMENTS, RASTERS], 'readonly');
       const documents = transaction.objectStore(DOCUMENTS);

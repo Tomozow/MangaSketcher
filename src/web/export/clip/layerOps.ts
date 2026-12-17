@@ -2,10 +2,9 @@
  * Text layer delete / clone for Clip Studio Paint .clip SQLite databases.
  * Browser-compatible (Uint8Array); used by export pipeline and clip experiments.
  */
-import type { Database } from 'sql.js';
+import type { Database, SqlValue } from 'sql.js';
 import { randomDocumentUuid, type ClipExta } from './container';
 import {
-  estimateVerticalBBox,
   estimateVerticalTextBBox,
   estimateHorizontalTextBBox,
   encodeFontSizeValue,
@@ -118,7 +117,14 @@ function fetchRowsByLayerId(db: Database, table: string, layerId: number): Recor
 
 function insertRow(db: Database, table: string, row: Record<string, unknown>): void {
   const cols = tableColumns(db, table);
-  const values = cols.map((c) => row[c] ?? null);
+  // SQLite に渡す前に各列の値の型を確認する。
+  const values = cols.map((column): SqlValue => {
+    const value = row[column] ?? null;
+    if (value === null || typeof value === 'number' || typeof value === 'string' || value instanceof Uint8Array) {
+      return value;
+    }
+    throw new TypeError(`Invalid SQLite value for ${table}.${column}`);
+  });
   const placeholders = cols.map(() => '?').join(',');
   db.run(`INSERT INTO ${table}(${cols.join(',')}) VALUES (${placeholders})`, values);
 }

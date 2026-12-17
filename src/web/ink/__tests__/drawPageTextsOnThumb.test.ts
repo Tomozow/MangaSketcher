@@ -22,7 +22,7 @@ function recordingContext() {
     },
     strokeText() {},
     translate() {},
-    rotate() {},
+    rotate(_angle: number) {},
   };
   return { ctx, fills };
 }
@@ -89,7 +89,7 @@ describe('drawPageTextsOnThumb', () => {
         fills.push({ text, x, y, font: ctx.font, fillStyle: ctx.fillStyle });
       },
       translate() {},
-      rotate() {},
+      rotate(_angle: number) {},
     };
     drawPageTextsOnThumb(
       ctx,

@@ -1,3 +1,4 @@
+import { reorder } from './reorder';
 import { cloneDocument, newPage, type IdFactory } from './document';
 import { layoutWorkspace } from './layout';
 import { brushOpacity, brushRadius, pressureAffectsOf, resolvePointerIntent } from './pointers';
@@ -328,41 +329,12 @@ export function reduceTestDocument(
       doc.trashClipAttachedTexts = {};
       return doc;
     }
-    case 'reorderWorkspace': {
-      const { fromIndex, toIndex } = action;
-      if (
-        fromIndex < 0 ||
-        toIndex < 0 ||
-        fromIndex >= doc.workspaceOrder.length ||
-        toIndex >= doc.workspaceOrder.length
-      ) {
-        return doc;
-      }
-      const next = [...doc.workspaceOrder];
-      const [moved] = next.splice(fromIndex, 1);
-      next.splice(toIndex, 0, moved);
-      doc.workspaceOrder = next;
+    case 'reorderWorkspace':
+      doc.workspaceOrder = reorder(doc.workspaceOrder, action.fromIndex, action.toIndex);
       return doc;
-    }
-    case 'reorderStock': {
-      const { fromIndex, toIndex } = action;
-      if (
-        fromIndex < 0 ||
-        toIndex < 0 ||
-        fromIndex >= doc.stock.length ||
-        toIndex >= doc.stock.length
-      ) {
-        return doc;
-      }
-      const next = [...doc.stock];
-      const [moved] = next.splice(fromIndex, 1);
-      if (!moved) {
-        return doc;
-      }
-      next.splice(toIndex, 0, moved);
-      doc.stock = next;
+    case 'reorderStock':
+      doc.stock = reorder(doc.stock, action.fromIndex, action.toIndex);
       return doc;
-    }
     case 'swapStockPositions': {
       const { fromIndex, toIndex } = action;
       const left = doc.stock[fromIndex];

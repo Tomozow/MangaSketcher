@@ -267,3 +267,21 @@ describe('runClipExport', () => {
     expect(worker.terminated).toBe(true);
   });
 });
+
+test('インク取得失敗時にワーカーを終了し中断監視を解除する', async () => {
+  const worker = new FakeClipWorker();
+  const { signal } = new AbortController();
+  const remove = vi.spyOn(signal, 'removeEventListener');
+  const inkEngine = makeInk(new Map());
+  inkEngine.captureRasterPng = () => { throw new Error('capture failed'); };
+  await expect(runClipExport({
+    doc: makeDoc(1),
+    inkEngine,
+    mode: 'zip',
+    signal,
+    createWorker: () => worker,
+  })).rejects.toThrow('capture failed');
+  expect(worker.terminated).toBe(true);
+  expect(worker.onmessage).toBeNull();
+  expect(remove).toHaveBeenCalledWith('abort', expect.any(Function));
+});

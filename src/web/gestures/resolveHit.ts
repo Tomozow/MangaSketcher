@@ -247,8 +247,8 @@ export function resolveWorkspaceHit(input: ResolveWorkspaceHitInput): WorkspaceH
     return resolvePageWorkspaceHit(input, worldX, worldY, frames) ?? { kind: 'empty' };
   }
 
-  const selectText = !isSelectionTool(input.tool) || input.selectTargets?.text !== false;
-  const selectClip = !isSelectionTool(input.tool) || input.selectTargets?.clip !== false;
+  const selectText = (input.tool === undefined || !isSelectionTool(input.tool)) || input.selectTargets?.text !== false;
+  const selectClip = (input.tool === undefined || !isSelectionTool(input.tool)) || input.selectTargets?.clip !== false;
 
   if (selectText) {
     const renderedTextHit = hitRenderedTextFromDomStack(input, rect, frames, worldX, worldY);
@@ -270,7 +270,8 @@ export function resolveWorkspaceHit(input: ResolveWorkspaceHitInput): WorkspaceH
       TEXT_HIT_PAD_CSS / Math.max(0.1, input.zoom),
     );
     if (textHit) {
-      const pasteboard = textHit.element.owner.kind === 'pasteboard';
+      const owner = textHit.element.owner;
+      const pasteboard = owner.kind === 'pasteboard';
       const originX = pasteboard ? textHit.element.sourceBox.x : textHit.element.worldBox.x;
       const originY = pasteboard ? textHit.element.sourceBox.y : textHit.element.worldBox.y;
       const offsetX = worldX - originX;
@@ -283,7 +284,7 @@ export function resolveWorkspaceHit(input: ResolveWorkspaceHitInput): WorkspaceH
           grabOffsetY: offsetY,
         };
       }
-      const pageId = textHit.element.owner.pageId;
+      const pageId = owner.pageId;
       const frame = frames.find(
         (candidate) => candidate.slot.kind === 'page' && candidate.slot.pageId === pageId,
       );

@@ -17,7 +17,6 @@ import {
   getTlvPayload,
   parseTextLayerAttributes,
   readCanvasBBox,
-  utf16CharCount,
 } from '../textTlv';
 
 const SAMPLE_CLIP = join(process.cwd(), 'sample', 'export_sample.clip');

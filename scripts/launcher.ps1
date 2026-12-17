@@ -1,30 +1,6 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-
-function Write-AgentLog {
-  param([string]$HypothesisId, [string]$Location, [string]$Message, $Data)
-  #region agent log
-  try {
-    $logPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'debug-e15d93.log'
-    $payload = @{
-      sessionId = 'e15d93'
-      timestamp = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-      hypothesisId = $HypothesisId
-      location = $Location
-      message = $Message
-      data = $Data
-    } | ConvertTo-Json -Compress -Depth 6
-    Add-Content -LiteralPath $logPath -Value $payload -Encoding UTF8
-  } catch { }
-  #endregion
-}
-
-Write-AgentLog 'E' 'launcher.ps1:entry' 'script start' @{
-  psVersion = $PSVersionTable.PSVersion.ToString()
-  sta = [System.Threading.Thread]::CurrentThread.GetApartmentState().ToString()
-  scriptRoot = "$PSScriptRoot"
-}
 
 function Show-LauncherError([string]$Message) {
   try {
@@ -62,13 +38,7 @@ public class MsStaticRoot {
 '@
   }
   [System.Windows.Forms.Application]::EnableVisualStyles()
-  Write-AgentLog 'A' 'launcher.ps1:addtype' 'Add-Type ok' @{}
 } catch {
-  Write-AgentLog 'A' 'launcher.ps1:addtype' 'Add-Type failed' @{
-    type = $_.Exception.GetType().FullName
-    msg = $_.Exception.Message
-    line = $_.InvocationInfo.ScriptLineNumber
-  }
   Show-LauncherError $_.Exception.Message
   throw
 }
@@ -79,7 +49,6 @@ try {
   $script:LauncherMutex = New-Object System.Threading.Mutex($false, 'Local\MangaSketcher.Launcher.ps1')
   if (-not $script:LauncherMutex.WaitOne(0, $false)) {
     $existing = [Native.AgentWin]::FindWindow($null, $LauncherWindowTitle)
-    Write-AgentLog 'E' 'launcher.ps1:mutex' 'already running' @{ hwnd = "$existing" }
     if ($existing -ne [IntPtr]::Zero) {
       if ([Native.AgentWin]::IsIconic($existing)) {
         [void][Native.AgentWin]::ShowWindow($existing, 9)
@@ -89,7 +58,7 @@ try {
     }
   }
 } catch {
-  Write-AgentLog 'E' 'launcher.ps1:mutex' 'mutex failed' @{ msg = $_.Exception.Message }
+  # 多重起動の判定ができなくても従来どおり起動を続ける。
 }
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
@@ -101,7 +70,6 @@ $script:BuildProc = $null
 $script:PublishProc = $null
 $script:RestartDevAfterBuild = $false
 $script:StartLanAfterBuild = $false
-$script:TickLogsLeft = 5
 $MaxLogLines = 5000
 
 function Get-ListenPids([int]$Port) {
@@ -507,7 +475,6 @@ function Set-PortLabel($Label, [int]$Port) {
 }
 
 function On-Tick {
-  $tickStarted = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   Set-PortLabel $lbl3000 3000
   Set-PortLabel $lbl3001 3001
   Set-PortLabel $lbl3002 3002
@@ -550,16 +517,6 @@ function On-Tick {
     } else {
       Append-Log $logBuild 'publish-out failed.'
     }
-  }
-  if ($script:TickLogsLeft -gt 0) {
-    $script:TickLogsLeft -= 1
-    #region agent log
-    Write-AgentLog 'B' 'launcher.ps1:On-Tick' 'tick done' @{
-      runId = 'post-fix'
-      elapsedMs = ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $tickStarted)
-      left = $script:TickLogsLeft
-    }
-    #endregion
   }
 }
 
@@ -837,21 +794,11 @@ $top.Add_Resize({ Layout-TopBar })
 Layout-TopBar
 
 try {
-  Write-AgentLog 'C' 'launcher.ps1:init' 'before Refresh-RootCombo' @{}
   Refresh-RootCombo
-  Write-AgentLog 'C' 'launcher.ps1:init' 'after Refresh-RootCombo' @{ count = $comboRoots.Items.Count }
-  Write-AgentLog 'D' 'launcher.ps1:init' 'before On-Tick' @{}
   On-Tick
-  Write-AgentLog 'D' 'launcher.ps1:init' 'after On-Tick' @{}
   $timer.Start()
-  Write-AgentLog 'E' 'launcher.ps1:init' 'ShowDialog' @{}
   [void]$form.ShowDialog()
 } catch {
-  Write-AgentLog 'A' 'launcher.ps1:init-catch' 'init or dialog failed' @{
-    type = $_.Exception.GetType().FullName
-    msg = $_.Exception.Message
-    line = $_.InvocationInfo.ScriptLineNumber
-  }
   Show-LauncherError ("$($_.Exception.Message)`nline $($_.InvocationInfo.ScriptLineNumber)")
   throw
 }

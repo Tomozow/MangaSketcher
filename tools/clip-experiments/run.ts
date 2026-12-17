@@ -9,7 +9,6 @@ import {
   patchTextLayerTlv,
   readCanvasBBox,
   estimateVerticalBBox,
-  readFontSizeValue,
   utf16CharCount,
   FONT_SIZE_SCALE,
 } from '../../src/web/export/clip/textTlv';

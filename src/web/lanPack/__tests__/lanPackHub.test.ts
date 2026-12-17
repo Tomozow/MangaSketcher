@@ -1,3 +1,4 @@
+import { getLanPackZip } from '../client';
 import { createServer, request as httpRequest } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -51,6 +52,31 @@ describe('lan pack hub HTTP', () => {
         }),
     };
   }
+
+  test('14E 待機中断、コード破棄、再発行後に新しいZIPを取得', async () => {
+    const hub = await listen();
+    const root = hub.url + '/api/lan-pack';
+    const mint = async () => (await (await fetch(root, { method: 'POST' })).json()).code;
+    try {
+      const code = await mint();
+      expect((await getLanPackZip(hub.url, code)).status).toBe(204);
+      const controller = new AbortController();
+      const pending = getLanPackZip(hub.url, code, controller.signal);
+      controller.abort();
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      await expect(getLanPackZip(hub.url, code, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+      await fetch(root + '/' + code, { method: 'DELETE' });
+      expect((await getLanPackZip(hub.url, code)).status).toBe(404);
+      const fresh = await mint();
+      const zip = Buffer.from('PK\x03\x04fresh');
+      const put = await fetch(root + '/' + fresh, { method: 'PUT', body: zip, headers: { 'Content-Type': 'application/zip' } });
+      expect(put.status).toBe(204);
+      const result = await getLanPackZip(hub.url, fresh);
+      expect(Buffer.from(await result.file!.arrayBuffer())).toEqual(zip);
+    } finally {
+      await hub.close();
+    }
+  });
 
   test('health, mint, put, get, same code stays waiting', async () => {
     const hub = await listen();

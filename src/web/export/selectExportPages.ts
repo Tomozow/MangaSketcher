@@ -38,7 +38,9 @@ export function sanitizeRangeInput(raw: string): string {
   if (!match) {
     return '';
   }
-  return String(Math.trunc(Number.parseInt(match[0], 10)));
+  // 貼り付けた長い整数が指数表記になり、再入力時に先頭だけ残るのを防ぐ。
+  const value = Number(match[0]);
+  return String(Math.max(Number.MIN_SAFE_INTEGER, Math.min(Number.MAX_SAFE_INTEGER, value)));
 }
 
 export function parseRangeField(
@@ -101,20 +103,12 @@ export function selectExportPages(input: SelectExportPagesInput): ExportPageSele
     };
   }
 
-  let start = parseRangeField(input.rangeStartRaw, fallback);
-  let end = parseRangeField(input.rangeEndRaw, fallback);
-  if (start > end) {
-    const swap = start;
-    start = end;
-    end = swap;
-  }
-  start = clampInt(start, 1, order.length);
-  end = clampInt(end, 1, order.length);
-  if (start > end) {
-    const swap = start;
-    start = end;
-    end = swap;
-  }
+  // 入力順にかかわらず、両端を作品内に収めてから昇順にする。
+  const page = (raw: string) => Math.min(order.length, Math.max(1, parseRangeField(raw, fallback)));
+  const first = page(input.rangeStartRaw);
+  const last = page(input.rangeEndRaw);
+  const start = Math.min(first, last);
+  const end = Math.max(first, last);
   const pageIds = order.slice(start - 1, end);
   return {
     pageIds,
@@ -124,11 +118,4 @@ export function selectExportPages(input: SelectExportPagesInput): ExportPageSele
     canExport: pageIds.length > 0,
     currentDisabled,
   };
-}
-
-function clampInt(value: number, min: number, max: number): number {
-  if (!Number.isFinite(value)) {
-    return min;
-  }
-  return Math.min(max, Math.max(min, value));
 }

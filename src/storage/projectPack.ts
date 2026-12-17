@@ -1,4 +1,4 @@
-import { strFromU8, strToU8, unzip, unzipSync, zipSync, type UnzipFile, type Zippable } from 'fflate/browser';
+import { strFromU8, strToU8, unzip, unzipSync, zipSync, type UnzipFileInfo, type Zippable } from 'fflate/browser';
 import { formatExportTimestamp, sanitizeExportStem } from '../web/export/sanitizeExportName';
 import { compactPackRasterPng } from './compactInkPng';
 import { assertStorableDocument, cloneEditorDocument } from './editorDocument';
@@ -181,7 +181,7 @@ export function validateImportedDocument(raw: unknown): EditorDocument {
   return stripPdfForPack(doc);
 }
 
-function unzipPackFilter(file: UnzipFile, entryCount: { n: number; bytes: number }): boolean {
+function unzipPackFilter(file: UnzipFileInfo, entryCount: { n: number; bytes: number }): boolean {
   const path = file.name;
   if (path.endsWith('/')) {
     return false;
@@ -218,7 +218,7 @@ function safeUnzipPack(bytes: Uint8Array): Record<string, Uint8Array> {
   const entryCount = { n: 0, bytes: 0 };
   try {
     return unzipSync(bytes, {
-      filter(file: UnzipFile) {
+      filter(file: UnzipFileInfo) {
         return unzipPackFilter(file, entryCount);
       },
     });
@@ -236,7 +236,7 @@ export function parseProjectPackZipAsync(bytes: Uint8Array): Promise<ParsedProje
     unzip(
       bytes,
       {
-        filter(file: UnzipFile) {
+        filter(file: UnzipFileInfo) {
           return unzipPackFilter(file, entryCount);
         },
       },

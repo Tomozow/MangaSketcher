@@ -1,3 +1,4 @@
+import { describe, expect, test } from 'vitest';
 import { AutosaveManager } from '../autosave';
 import { loadEditorBoot } from '../editorBoot';
 import { planGeneration, rasterToArrayBuffer, storedPngIsValid } from '../generationSnapshot';

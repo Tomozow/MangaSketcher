@@ -15,7 +15,7 @@
 
 保存の主経路は `navigator.share` の共有シートから「"ファイル"に保存」である。iPadOS Safari は File System Access API の picker（`showDirectoryPicker` / `showSaveFilePicker`）を提供しないため、フォルダ直接書き込みは行わない。フォールバックとして `<a download>` を必ず置く。
 
-処理は端末内で完結する。サーバ API は使わない（既存の `/api/debug-log` も書き出し経路から呼ばない）。デバッグが必要なら `src/web/ipadDebugLog.ts` のみ（クライアントから `127.0.0.1` / `localhost` へ `fetch` しない）。正常系にログ必須ではない。
+処理は端末内で完結する。サーバ API は使わない。
 
 ### 1.2 非目標（初回スコープでやらない。議論再開もしない）
 
@@ -457,7 +457,6 @@ new File([blob], `${stem}_${TS}.zip`, { type: 'application/zip', lastModified: D
 - クライアントから `http://127.0.0.1` / `localhost` への `fetch` / XHR（書き出しログも含む）
 - 生成完了コールバック内での自動 `navigator.share`
 
-デバッグが必要なら `ipadDebugLog`（same-origin `/api/debug-log`）のみ。書き出しの正常系にログ必須ではない。
 
 ### 9.2 共有可能条件
 
@@ -570,7 +569,7 @@ fflate は `zip` / `zipSync` でよい。ストリーミング必須ではない
 | File System Access API 無し | picker 禁止。ZIP + 共有 / download |
 | 共有の transient activation | 2 段階。生成後のボタンで `share` / download |
 | `canShare({ files })` | 実 File で判定。非対応なら download のみ。共有ボタンを出さない |
-| ループバックに届かない | クライアントから `127.0.0.1` / `localhost` へ POST しない。必要なら `ipadDebugLog` |
+| ループバックに届かない | クライアントから `127.0.0.1` / `localhost` へ POST しない。 |
 | オフライン | アセットは `/page_template.jpg`（SW キャッシュ対象）とメモリ上のインク |
 | `a[download]` が Safari で別タブになることがある | 主経路は共有シート。download はフォールバック |
 | ZIP ファイル名の日本語 | UTF-8 エントリ名。Files 展開は §16 の QA ゲート |

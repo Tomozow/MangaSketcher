@@ -1,5 +1,6 @@
 'use client';
 
+import { collectTextIdsInWorldRect, collectTextIdsInWorldPolygon, eligibleScissorsClips } from './scissorsTargets';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createSharedStockCommit } from './SharedStock';
 import { publicUrl } from '@/src/web/publicUrl';
@@ -14,7 +15,7 @@ import {
 } from '@/src/domain/pdfExtractPack';
 import { brushOpacity, brushRadius, pressureAffectsOf } from '@/src/domain/pointers';
 import { pageLocalFromWorld, screenToWorld, buildStripFrames, stripLayoutFromDoc, PAGE_DISPLAY_H, PAGE_DISPLAY_W, type StripFrame } from '@/src/domain/stripGeometry';
-import { defaultTextBox, findText, isTextContentEmpty, clampTextBoxOrigin, rectsOverlap, selectedTextForEditor, selectedTextIdsOf } from '@/src/domain/text';
+import { defaultTextBox, findText, isTextContentEmpty, clampTextBoxOrigin, selectedTextForEditor, selectedTextIdsOf } from '@/src/domain/text';
 import type { StrokePoint } from '@/src/domain/stroke';
 import { AutosaveManager, type AutosaveStatus } from '@/src/storage/autosave';
 import { getAutosaveDelays, getInkIdleMs, loadAppSettings } from '@/src/storage/appSettings';
@@ -35,9 +36,9 @@ import { getDefaultStorageDatabase } from '@/src/storage/idb';
 import { recoverOrphanClips } from '@/src/storage/recoverOrphanClips';
 import { startExportDownload } from '@/src/web/export/saveExportZip';
 import { dirtyRasterIdsForAction } from '@/src/storage/dirtyRasters';
-import { releaseDefaultStorageDatabase, isDefaultStorageReleased } from '@/src/storage/idb';
+import { bindEditorLifecycle } from './editorLifecycle';
+import { isDefaultStorageReleased } from '@/src/storage/idb';
 import { hardNavigate } from '@/src/web/hardNavigate';
-import { ipadDebugLog } from '@/src/web/ipadDebugLog';
 import {
   DEFAULT_RASTER_HEIGHT,
   DEFAULT_RASTER_WIDTH,
@@ -58,8 +59,8 @@ import {
   mergeTextLive,
   sanitizeTextBox,
 } from '@/src/web/text/textLiveTransform';
-import { stockedClipIds, stockedTextIds } from '@/src/domain/stockItems';
-import { clipAxisScale, clipMergeLayout, clipTouchesPolygon, clipTouchesWorldRect, clipInsertTarget, clipPoseAfterPixelTrim, intersectRects, pageLocalRectToWorld, polygonAabb, rectTouchesPolygon, selectedClipIdsOf, worldPointsToPageLocal, worldPolygonToClipPixels, worldRectToPageLocalRect } from './clip/clipGeometry';
+import { stockedClipIds } from '@/src/domain/stockItems';
+import { clipAxisScale, clipMergeLayout, clipTouchesPolygon, clipTouchesWorldRect, clipInsertTarget, clipPoseAfterPixelTrim, intersectRects, pageLocalRectToWorld, polygonAabb, selectedClipIdsOf, worldPointsToPageLocal, worldPolygonToClipPixels, worldRectToPageLocalRect } from './clip/clipGeometry';
 import { CLIP_DUPLICATE_OFFSET, MIN_MARQUEE_RASTER_PX } from './clip/constants';
 import { clipRasterId } from '@/src/storage/rasterIds';
 import {
@@ -73,7 +74,7 @@ import {
   scheduleInkDisplay,
 } from '@/src/web/ink';
 import { scissorsTargetFlagsOf, selectTargetFlagsOf, type ClipId, type PageId, type Rect, type TextId } from '@/src/domain/types';
-import { pageBoxToWorld, textBoxForOwnerMove, textPoseAfterWorldMove, textWorldBox } from '@/src/web/gestures/elementInteraction';
+import { textBoxForOwnerMove, textPoseAfterWorldMove, textWorldBox } from '@/src/web/gestures/elementInteraction';
 import type { PdfExtractPayload } from '@/src/web/pdf/PdfPageViewer';
 
 import type { TextEditSelection } from '@/src/web/TextEditBar';
@@ -110,69 +111,6 @@ export type MarqueePreview = {
 export type LassoPreview = {
   points: Array<{ x: number; y: number }>;
 };
-
-function collectTextIdsInWorldRect(
-  present: EditorDocument,
-  frames: StripFrame[],
-  worldRect: Rect,
-): TextId[] {
-  return collectTextIdsWhere(present, frames, (box) => rectsOverlap(box, worldRect));
-}
-
-function collectTextIdsInWorldPolygon(
-  present: EditorDocument,
-  frames: StripFrame[],
-  points: Array<{ x: number; y: number }>,
-): TextId[] {
-  return collectTextIdsWhere(present, frames, (box) => rectTouchesPolygon(box, points));
-}
-
-function collectTextIdsWhere(
-  present: EditorDocument,
-  frames: StripFrame[],
-  hits: (box: Rect) => boolean,
-): TextId[] {
-  const ids: TextId[] = [];
-  const frameByPage = new Map<PageId, StripFrame>();
-  for (const frame of frames) {
-    if (frame.slot.kind === 'page') {
-      frameByPage.set(frame.slot.pageId, frame);
-    }
-  }
-  for (const [pageId, page] of Object.entries(present.pages)) {
-    const frame = frameByPage.get(pageId);
-    if (!frame) {
-      continue;
-    }
-    for (const text of page.texts) {
-      const world = pageBoxToWorld(frame, text.box, present.rasterWidth, present.rasterHeight);
-      if (hits(world)) {
-        ids.push(text.id);
-      }
-    }
-  }
-  const hiddenTexts = stockedTextIds(present.stock);
-  for (const id of present.trashTexts ?? []) {
-    hiddenTexts.add(id);
-  }
-  for (const text of present.pasteboardTexts) {
-    if (hiddenTexts.has(text.id)) {
-      continue;
-    }
-    if (hits(text.box)) {
-      ids.push(text.id);
-    }
-  }
-  return ids;
-}
-
-function eligibleScissorsClips(present: EditorDocument) {
-  const hidden = stockedClipIds(present.stock);
-  for (const id of present.trashClips ?? []) {
-    hidden.add(id);
-  }
-  return present.pasteboardClips.filter((clip) => !hidden.has(clip.id));
-}
 
 function commitScissorsCuts(options: {
   present: EditorDocument;
@@ -498,6 +436,7 @@ type EditorController = {
   clipLiveTransforms: Readonly<Record<string, ClipLiveTransform>>;
   textLiveTransforms: Readonly<Record<string, TextLiveTransform>>;
   autosaveStatus: AutosaveStatus;
+  pendingInkCount: number;
   retrySave: () => Promise<boolean>;
   exportRecoveryPack: () => void;
   getPageThumb: (pageId: PageId) => ImageBitmap | undefined;
@@ -753,7 +692,7 @@ export function useEditorController(projectId: string): EditorController {
       present.tools.textFontSize,
       present.tools.textWritingMode,
     );
-    const pasteboard = 'pasteboard' in pending && pending.pasteboard;
+    const pasteboard = 'pasteboard' in pending;
     const width = pasteboard
       ? rasterBox.width * (PAGE_DISPLAY_W / Math.max(1, present.rasterWidth))
       : rasterBox.width;
@@ -1040,38 +979,11 @@ export function useEditorController(projectId: string): EditorController {
       void autosaveRef.current?.flushRouteLeave();
     };
 
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        flushHidden();
-        return;
-      }
+    return bindEditorLifecycle(document, window, flushHidden, () => {
       autosaveRef.current?.resumePendingEncodes((rasterId) => {
         inkApiRef.current?.engine.restartEncode(rasterId);
       });
-    };
-
-    const onPageHide = () => {
-      // #region agent log
-      ipadDebugLog({
-        sessionId: 'adcc47',
-        ingest: 'http://127.0.0.1:7901/ingest/54982627-aba6-43f1-b873-18d991fc1426',
-        hypothesisId: 'F',
-        location: 'useEditorController.ts:pagehide',
-        message: 'pagehide flush after possible close',
-      });
-      // #endregion
-      flushHidden();
-      releaseDefaultStorageDatabase();
-    };
-
-    window.addEventListener('pagehide', onPageHide);
-    window.addEventListener('beforeunload', flushHidden);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      window.removeEventListener('pagehide', onPageHide);
-      window.removeEventListener('beforeunload', flushHidden);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
+    });
   }, [inkIdleScheduler]);
 
   const persist = useCallback((nextHistory: EditorHistory, viewOnly: boolean, dirtyRasterIds: string[], skipSchedule = false) => {
