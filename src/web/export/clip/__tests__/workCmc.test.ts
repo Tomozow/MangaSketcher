@@ -31,7 +31,7 @@ describe('workCmc', () => {
                 DefaultPageUnit, DefaultPageResolution, round(DefaultPageWidth * 600 / 25.4),
                 round(DefaultPageHeight * 600 / 25.4) FROM Project`,
       )[0]!.values;
-      expect(project).toEqual([[1, 1, '企画', 3, 2, 600, 1518, 2150]]);
+      expect(project).toEqual([[1, 1, '企画', 3, 2, 600, 6071, 8598]]);
 
       const root = db.exec('SELECT MainId, FirstChildIndex FROM CanvasNode WHERE Type = 0')[0]!.values;
       expect(root).toEqual([[1, 2]]);

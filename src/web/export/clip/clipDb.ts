@@ -3,6 +3,7 @@
  * Ports of tools/clip-experiments/dbHelpers.ts and tools/clip-template/helpers.ts
  * (browser code must not import from tools/).
  */
+import { CLIP_PREVIEW_WIDTH, CLIP_PREVIEW_HEIGHT } from './exportConstants';
 import type { Database } from 'sql.js';
 import { computeExtaHeaderOffsets, type ClipExta } from './container';
 import { encodeColorOffscreen, rebuildAttribute } from './raster';
@@ -53,16 +54,8 @@ export function getOffscreenExternalId(db: Database, offscreenMainId: number): s
   return new TextDecoder('ascii').decode(bd).replace(/\0/g, '');
 }
 
-export function replaceExtaBody(
-  extas: ClipExta[],
-  externalId: string,
-  newBody: Uint8Array,
-): ClipExta[] {
-  return extas.map((e) => (e.externalId === externalId ? { externalId, body: newBody } : e));
-}
-
-/** Re-encode an Offscreen's tiles from RGBA and swap its CHNKExta body (E5 flow). */
-export function replaceOffscreenRgba(
+// 新規レイヤーの原寸タイルを外部チャンクとして追加する。
+export function appendInkOffscreen(
   db: Database,
   offscreenMainId: number,
   rgba: Uint8Array | Uint8ClampedArray,
@@ -79,7 +72,7 @@ export function replaceOffscreenRgba(
     throw new Error(`Offscreen MainId=${offscreenMainId} external id missing`);
   }
 
-  const encoded = encodeColorOffscreen(rgba, width, height);
+  const encoded = encodeColorOffscreen(rgba, width, height, CLIP_PREVIEW_WIDTH, CLIP_PREVIEW_HEIGHT);
   const newAttr = rebuildAttribute(
     oldAttr,
     width,
@@ -89,5 +82,5 @@ export function replaceOffscreenRgba(
     encoded.blockSizes,
   );
   writeOffscreenAttribute(db, offscreenMainId, newAttr);
-  return replaceExtaBody(extas, externalId, encoded.blockDataBody);
+  return [...extas, { externalId, body: encoded.blockDataBody }];
 }

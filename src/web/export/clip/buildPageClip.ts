@@ -13,17 +13,17 @@ import {
   readPageTemplateRgba,
   writeCanvasPreview,
 } from './canvasPreview';
-import { rebuildExternalChunk, replaceOffscreenRgba } from './clipDb';
+import { rebuildExternalChunk, appendInkOffscreen } from './clipDb';
 import { randomDocumentUuid, rebuildClip, type ParsedClip } from './container';
 import {
   CLIP_CANVAS_HEIGHT,
   CLIP_CANVAS_WIDTH,
-  CLIP_LINEART_LAYER_ID,
-  CLIP_LINEART_OFFSCREEN_ID,
+  CLIP_NAME_FOLDER_ID,
   CLIP_TEXT_FOLDER_ID,
 } from './exportConstants';
 import {
   cloneTextLayer,
+  addInkLayer,
   createIdAllocator,
   pickTextLayerTemplate,
   setCanvasCurrentLayer,
@@ -32,9 +32,8 @@ import {
 } from './layerOps';
 import { TEXT_LAYER_PROTOTYPES } from './textPrototypes.gen';
 import {
-  BASE_FONT_SIZE_PT,
+  DIALOGUE_FONT_VALUE,
   FONT_SIZE_SCALE,
-  LINE_PITCH_8PT_PX,
   textLayerPrototypeMainId,
   verticalTextMetrics,
   horizontalTextMetrics,
@@ -43,23 +42,15 @@ import { setComicPageColumns, type ComicPageInfo } from './workCmc';
 
 export interface ClipPageTextInput {
   content: string;
-  /** Page raster coordinates (e.g. 1200x1700). */
   box: Rect;
-  /** Font size in page raster px. */
   fontSize: number;
   writingMode?: WritingMode;
 }
 
-/**
- * App raster px → CSP font points.
- * App glyph pitch = fontSize px; CSP verified pitch = 33 px per 8 pt on the
- * 1518px canvas (text_tlv_layout.md §10.1), so matching the pitch keeps the
- * exported glyph size equal to the app rendering.
- */
+// 前回の基本セリフ（原稿幅の1/48）を見本のサイズ20に合わせ、個別の拡縮は保つ。
 export function clipFontSizePt(fontSizePx: number, rasterWidth: number): number {
   const fontPx = Math.max(1, Number.isFinite(fontSizePx) ? fontSizePx : 12);
-  const cspPx = fontPx * (CLIP_CANVAS_WIDTH / rasterWidth);
-  return cspPx * (BASE_FONT_SIZE_PT / LINE_PITCH_8PT_PX);
+  return (fontPx * 48 / rasterWidth) * (DIALOGUE_FONT_VALUE / FONT_SIZE_SCALE);
 }
 
 /**
@@ -127,10 +118,10 @@ export interface BuildPageClipInput {
   texts: readonly ClipPageTextInput[];
   rasterWidth: number;
   rasterHeight: number;
-  /** CLIP_CANVAS_WIDTH x CLIP_CANVAS_HEIGHT RGBA, or null to keep the transparent template line art. */
+  /** 1517 × 2149 RGBA, or null to keep the transparent template line art. */
   lineartRgba?: Uint8Array | null;
   /**
-   * Decoded page_template pixels (1518×2150 RGBA). When omitted, decoded from
+   * Decoded page_template pixels (1517×2149 RGBA). When omitted, decoded from
    * the template once per page. Pass a cached copy from the export job.
    */
   templatePreviewRgba?: Uint8Array;
@@ -155,16 +146,20 @@ export function buildPageClip(input: BuildPageClipInput): Uint8Array {
       const template = pickTextLayerTemplate(TEXT_LAYER_PROTOTYPES, spec.content);
       const result = cloneTextLayer(db, prototypeId, CLIP_TEXT_FOLDER_ID, spec, extas, alloc, {
         template,
-        // Cache-less clone: CSP re-renders text on open (verified in E7).
-        thumbnailWithExta: false,
+        useFolderRender: true,
+        dialogueStyle: true,
       });
       extas = result.extas;
     }
 
+    let currentLayer = CLIP_NAME_FOLDER_ID;
     if (input.lineartRgba) {
-      extas = replaceOffscreenRgba(
+      const ink = addInkLayer(db, alloc, CLIP_NAME_FOLDER_ID, extas);
+      extas = ink.extas;
+      currentLayer = ink.layerId;
+      extas = appendInkOffscreen(
         db,
-        CLIP_LINEART_OFFSCREEN_ID,
+        ink.offscreenId,
         input.lineartRgba,
         CLIP_CANVAS_WIDTH,
         CLIP_CANVAS_HEIGHT,
@@ -175,7 +170,7 @@ export function buildPageClip(input: BuildPageClipInput): Uint8Array {
     const previewPng =
       input.previewPng ??
       rasterizeCanvasPreviewPng({
-        templateRgba: input.templatePreviewRgba ?? readPageTemplateRgba(db, extas),
+        templateRgba: input.templatePreviewRgba ?? readPageTemplateRgba(db),
         lineartRgba: input.lineartRgba ?? null,
         texts: input.texts,
         rasterWidth: input.rasterWidth,
@@ -186,8 +181,8 @@ export function buildPageClip(input: BuildPageClipInput): Uint8Array {
     if (input.comicPage) {
       setComicPageColumns(db, input.comicPage);
     }
-    setCanvasCurrentLayer(db, CLIP_LINEART_LAYER_ID);
-    setLayerSelect(db, CLIP_LINEART_LAYER_ID);
+    setCanvasCurrentLayer(db, currentLayer);
+    setLayerSelect(db, currentLayer);
     rebuildExternalChunk(db, extas);
     // rebuildExternalChunk deletes + reinserts rows; VACUUM keeps freed pages
     // (deleted strings) out of the emitted database.

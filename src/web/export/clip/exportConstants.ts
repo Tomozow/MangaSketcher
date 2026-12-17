@@ -1,21 +1,15 @@
-/**
- * Constants for the production .clip export pipeline.
- * Values mirror tools/clip-template/helpers.ts (browser code must not import tools/)
- * and describe public/clip-export-template.clip.
- */
-
 import { publicUrl } from '@/src/web/publicUrl';
 
 /** CSP canvas size baked into the export template (600 DPI). */
-export const CLIP_CANVAS_WIDTH = 1518;
-export const CLIP_CANVAS_HEIGHT = 2150;
+export const CLIP_CANVAS_WIDTH = 6071;
+export const CLIP_CANVAS_HEIGHT = 8598;
 export const CLIP_CANVAS_RESOLUTION = 600;
 
-/** Layer MainIds baked into the export template. */
-export const CLIP_TEXT_FOLDER_ID = 9;
-export const CLIP_LINEART_LAYER_ID = 8;
-export const CLIP_LINEART_OFFSCREEN_ID = 48;
-export const CLIP_PAGE_TEMPLATE_OFFSCREEN_ID = 5;
+// プレビューと同じ寸法でインクを受け取り、保存時に拡大する。
+export const CLIP_PREVIEW_WIDTH = 1517;
+export const CLIP_PREVIEW_HEIGHT = 2149;
+export const CLIP_TEXT_FOLDER_ID = 35; // セリフ
+export const CLIP_NAME_FOLDER_ID = 63; // ラフ内のネーム
 
 /** Static assets served from public/. */
 export const CLIP_TEMPLATE_URL = publicUrl('/clip-export-template.clip');

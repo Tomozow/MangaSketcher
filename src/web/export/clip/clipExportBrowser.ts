@@ -5,8 +5,8 @@
  */
 import initSqlJs, { type SqlJsStatic } from 'sql.js';
 import {
-  CLIP_CANVAS_HEIGHT,
-  CLIP_CANVAS_WIDTH,
+  CLIP_PREVIEW_HEIGHT,
+  CLIP_PREVIEW_WIDTH,
   CLIP_SQL_WASM_URL,
   CLIP_TEMPLATE_URL,
   CLIP_WORK_TEMPLATE_URL,
@@ -61,7 +61,7 @@ export function loadClipWorkTemplate(): Promise<Uint8Array> {
 let scaleCtx: OffscreenCanvasRenderingContext2D | null = null;
 function getScaleContext(): OffscreenCanvasRenderingContext2D {
   if (!scaleCtx) {
-    const canvas = new OffscreenCanvas(CLIP_CANVAS_WIDTH, CLIP_CANVAS_HEIGHT);
+    const canvas = new OffscreenCanvas(CLIP_PREVIEW_WIDTH, CLIP_PREVIEW_HEIGHT);
     scaleCtx = canvas.getContext('2d', { willReadFrequently: true });
     if (!scaleCtx) {
       throw new Error('OffscreenCanvas 2d context unavailable');
@@ -75,11 +75,11 @@ export async function decodeInkPngToClipRgba(png: ArrayBuffer): Promise<Uint8Arr
   const bitmap = await createImageBitmap(new Blob([png], { type: 'image/png' }));
   try {
     const ctx = getScaleContext();
-    ctx.clearRect(0, 0, CLIP_CANVAS_WIDTH, CLIP_CANVAS_HEIGHT);
+    ctx.clearRect(0, 0, CLIP_PREVIEW_WIDTH, CLIP_PREVIEW_HEIGHT);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(bitmap, 0, 0, CLIP_CANVAS_WIDTH, CLIP_CANVAS_HEIGHT);
-    const image = ctx.getImageData(0, 0, CLIP_CANVAS_WIDTH, CLIP_CANVAS_HEIGHT);
+    ctx.drawImage(bitmap, 0, 0, CLIP_PREVIEW_WIDTH, CLIP_PREVIEW_HEIGHT);
+    const image = ctx.getImageData(0, 0, CLIP_PREVIEW_WIDTH, CLIP_PREVIEW_HEIGHT);
     return new Uint8Array(image.data);
   } finally {
     bitmap.close();

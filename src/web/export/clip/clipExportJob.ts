@@ -20,7 +20,7 @@ export interface ClipExportJobDeps {
   loadTemplate(): Promise<Uint8Array>;
   /** Empty one-page .cmc work, for ZIP (multi-page) mode. */
   loadWorkTemplate(): Promise<Uint8Array>;
-  /** Decode a page-ink PNG into CLIP-canvas-sized RGBA (1518x2150). */
+  /** Decode a page-ink PNG into CLIP-canvas-sized RGBA (1517x2149). */
   decodeInkPng(png: ArrayBuffer): Promise<Uint8Array | null>;
   post(message: ClipWorkerResponse, transfer?: Transferable[]): void;
 }
@@ -61,7 +61,7 @@ export class ClipExportJob {
     if (!this.templatePreviewRgba) {
       const db = new sql.Database(template.sqliteBytes);
       try {
-        this.templatePreviewRgba = readPageTemplateRgba(db, template.extas);
+        this.templatePreviewRgba = readPageTemplateRgba(db);
       } finally {
         db.close();
       }

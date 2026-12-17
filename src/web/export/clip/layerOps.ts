@@ -3,7 +3,7 @@
  * Browser-compatible (Uint8Array); used by export pipeline and clip experiments.
  */
 import type { Database } from 'sql.js';
-import type { ClipExta } from './container';
+import { randomDocumentUuid, type ClipExta } from './container';
 import {
   estimateVerticalBBox,
   estimateVerticalTextBBox,
@@ -66,22 +66,18 @@ export function syncIdSequences(db: Database, alloc: IdAllocatorState): void {
   }
 }
 
+// CSPの識別子は16バイト分の16進数。短いIDをゼロ埋めすると外部画像と対応しない。
+function randomHexId(): string {
+  return Array.from(randomDocumentUuid(), b => b.toString(16).padStart(2, '0')).join('');
+}
+
 export function newLayerUuid(): string {
-  const hex = () =>
-    Math.floor(Math.random() * 0xffffffff)
-      .toString(16)
-      .padStart(8, '0');
-  const a = hex() + hex().slice(0, 2);
-  return `${a.slice(0, 10)}-${a.slice(10, 14)}-${hex().slice(0, 4)}-${hex().slice(0, 4)}-${hex().slice(0, 12)}`;
+  const id = randomHexId();
+  return [id.slice(0, 10), id.slice(10, 14), id.slice(14, 18), id.slice(18, 22), id.slice(22)].join('-');
 }
 
 export function newExternalId(): string {
-  const hex = () =>
-    Math.floor(Math.random() * 0xffffffff)
-      .toString(16)
-      .padStart(8, '0')
-      .toUpperCase();
-  return `extrnlid${hex()}${hex()}${hex().slice(0, 4)}`;
+  return 'extrnlid' + randomHexId().toUpperCase();
 }
 
 function tableColumns(db: Database, table: string): string[] {
@@ -439,7 +435,7 @@ export function cloneTextLayer(
   params: CloneTextLayerParams,
   extas: ClipExta[],
   alloc: IdAllocatorState,
-  options?: { thumbnailWithExta?: boolean; template?: TextLayerTemplate },
+  options?: { thumbnailWithExta?: boolean; template?: TextLayerTemplate; useFolderRender?: boolean; dialogueStyle?: boolean },
 ): CloneTextLayerResult {
   const template = options?.template;
   const src = template?.layer ?? fetchRow(db, 'Layer', prototypeMainId);
@@ -447,6 +443,8 @@ export function cloneTextLayer(
     throw new LayerOpsError(`Prototype Layer MainId=${prototypeMainId} not found`);
   }
 
+  // セリフの雛形は別の原稿由来なので、関連する全行を挿入先に紐付ける。
+  const canvasId = fetchRow(db, 'Layer', parentFolderMainId)!.CanvasId;
   const { mainId: newLayerId, pwId: newLayerPw } = allocMainAndPw(alloc, 'Layer');
   const content = params.content;
   const charCount = utf16CharCount(content);
@@ -473,6 +471,7 @@ export function cloneTextLayer(
 
   const patched = patchTextLayerTlv(srcBlobs.attributes, srcBlobs.addAttributes, {
     charCount,
+    dialogueStyle: options?.dialogueStyle,
     fontSizePt: params.fontSizePt,
     bbox: estimated,
     multiLine: estimated.metrics.multiLine,
@@ -483,6 +482,138 @@ export function cloneTextLayer(
   const layerName = layerNameFromContent(content);
   const textBytes = new TextEncoder().encode(content);
 
+  // 旧原稿の文字設定だけを使い、描画領域は出力先の原稿サイズで作る。
+  const render = options?.useFolderRender
+    ? createLayerRender(db, alloc, parentFolderMainId, newLayerId, extas)
+    : clonePrototypeRender(db, alloc, prototypeMainId, newLayerId, src, srcBlobs, extas, options);
+  const newLayer: Record<string, unknown> = { ...src, CanvasId: canvasId };
+  newLayer.MainId = newLayerId;
+  newLayer._PW_ID = newLayerPw;
+  newLayer.LayerName = layerName;
+  newLayer.LayerUuid = newLayerUuid();
+  newLayer.LayerNextIndex = 0;
+  newLayer.LayerFirstChildIndex = 0;
+  newLayer.LayerOffsetX = 0;
+  newLayer.LayerOffsetY = 0;
+  newLayer.LayerRenderOffscrOffsetX = 0;
+  newLayer.LayerRenderOffscrOffsetY = 0;
+  newLayer.LayerMaskOffsetX = 0;
+  newLayer.LayerMaskOffsetY = 0;
+  newLayer.LayerMaskOffscrOffsetX = 0;
+  newLayer.LayerMaskOffscrOffsetY = 0;
+  newLayer.LayerRenderMipmap = render.mipmapId;
+  newLayer.LayerRenderThumbnail = render.thumbnailId;
+  newLayer.TextLayerString = textBytes;
+  newLayer.TextLayerAttributes = patched.attributes;
+  newLayer.TextLayerAddAttributesV01 = patched.addAttributes;
+  insertRow(db, 'Layer', newLayer);
+
+  appendChildAtTop(db, parentFolderMainId, newLayerId);
+  syncIdSequences(db, alloc);
+
+  return { newMainId: newLayerId, layerName, extas: render.extas };
+}
+
+/** Normalize layer 5 text TLV bbox for current string + font size (cache-less). */
+export function normalizeTextLayerBbox(
+  db: Database,
+  layerMainId: number,
+  content?: string,
+  fontSizePt?: number,
+): void {
+  const blobs = readTextLayerBlobsFromDb(db, layerMainId);
+  if (!blobs) {
+    throw new LayerOpsError(`Layer MainId=${layerMainId} text blobs missing`);
+  }
+  const attr = parseTextLayerAttributes(blobs.attributes);
+  const id42 = getTlvPayload(attr.entries, 42);
+  const id32 = getTlvPayload(attr.entries, 32);
+  if (!id42 || !id32) {
+    throw new LayerOpsError('id=42/32 missing');
+  }
+
+  let text = content;
+  if (!text) {
+    const stmt = db.prepare('SELECT TextLayerString FROM Layer WHERE MainId = ?');
+    stmt.bind([layerMainId]);
+    if (!stmt.step()) {
+      stmt.free();
+      throw new LayerOpsError('TextLayerString missing');
+    }
+    const val = stmt.get()[0];
+    stmt.free();
+    text = val instanceof Uint8Array ? new TextDecoder('utf-8').decode(val) : String(val);
+  }
+
+  const current = {
+    right: new DataView(id42.buffer, id42.byteOffset).getUint32(8, true),
+    top: new DataView(id42.buffer, id42.byteOffset + 4).getUint32(0, true),
+  };
+  const fsValue = fontSizePt != null ? encodeFontSizeValue(fontSizePt) : id32;
+  const fontSizeValue =
+    fontSizePt != null
+      ? new DataView(fsValue.buffer, fsValue.byteOffset).getUint32(0, true)
+      : readFontSizeValue(id32);
+
+  const estimated = estimateVerticalTextBBox({
+    text: text!,
+    fontSizeValue,
+    anchorRight: current.right,
+    anchorTop: current.top,
+  });
+
+  const patch: {
+    charCount: number;
+    bbox: typeof estimated;
+    fontSizePt?: number;
+    multiLine: boolean;
+  } = {
+    charCount: utf16CharCount(text!),
+    bbox: estimated,
+    multiLine: estimated.metrics.multiLine,
+  };
+  if (fontSizePt != null) {
+    patch.fontSizePt = fontSizePt;
+  }
+
+  const patched = patchTextLayerTlv(blobs.attributes, blobs.addAttributes, patch);
+  db.run(
+    'UPDATE Layer SET TextLayerAttributes = ?, TextLayerAddAttributesV01 = ? WHERE MainId = ?',
+    [patched.attributes, patched.addAttributes, layerMainId],
+  );
+}
+
+export function setCanvasCurrentLayer(db: Database, layerMainId: number): void {
+  db.run('UPDATE Canvas SET CanvasCurrentLayer = ?', [layerMainId]);
+}
+
+export function setLayerSelect(db: Database, layerMainId: number): void {
+  db.run('UPDATE Layer SET LayerSelect = 0');
+  db.run('UPDATE Layer SET LayerSelect = 1 WHERE MainId = ?', [layerMainId]);
+}
+
+// 「修正」のレイヤー設定と「ネーム」のカラー画像構造から描画先を作る。
+export function addInkLayer(db: Database, alloc: IdAllocatorState, folderId: number, extas: ClipExta[]) {
+  const layer = allocMainAndPw(alloc, 'Layer');
+  const render = createLayerRender(db, alloc, folderId, layer.mainId, extas);
+  insertRow(db, 'Layer', {
+    ...fetchRow(db, 'Layer', 27), MainId: layer.mainId, _PW_ID: layer.pwId,
+    LayerName: 'ネーム', LayerUuid: newLayerUuid(), LayerRenderMipmap: render.mipmapId,
+    // 「修正」の赤色表示とモノクロ設定を引き継がず、元のインク色を保持する。
+    DrawColorEnable: 0, LayerColorTypeIndex: 0, LayerRenderThumbnail: render.thumbnailId,
+  });
+  appendChildAtTop(db, folderId, layer.mainId);
+  syncIdSequences(db, alloc);
+  return { layerId: layer.mainId, ...render };
+}
+
+function clonePrototypeRender(
+  db: Database, alloc: IdAllocatorState, prototypeMainId: number, newLayerId: number,
+  src: Record<string, unknown>, srcBlobs: TextLayerTemplate['blobs'], extas: ClipExta[],
+  options: Parameters<typeof cloneTextLayer>[6],
+) {
+  const template = options?.template;
+  const canvasId = src.CanvasId;
   const oldMips = template?.mipmapRows ?? fetchRowsByLayerId(db, 'Mipmap', prototypeMainId);
   const oldInfos = template?.mipmapInfoRows ?? fetchRowsByLayerId(db, 'MipmapInfo', prototypeMainId);
   const oldThumbs = template?.thumbnailRows ?? fetchRowsByLayerId(db, 'LayerThumbnail', prototypeMainId);
@@ -569,7 +700,7 @@ export function cloneTextLayer(
   for (const row of oldOffs) {
     const oldOffId = Number(row.MainId);
     const newOffId = offMap.get(oldOffId)!;
-    const newRow = { ...row };
+    const newRow: Record<string, unknown> = { ...row, CanvasId: canvasId };
     newRow.MainId = newOffId;
     newRow._PW_ID = offPw.get(newOffId);
     newRow.LayerId = newLayerId;
@@ -578,10 +709,7 @@ export function cloneTextLayer(
       oldThumbs.some((t) => Number(t.ThumbnailOffscreen) === oldOffId) &&
       !oldInfos.some((i) => Number(i.Offscreen) === oldOffId);
     const newEid = newExternalId();
-    const eidBytes = new TextEncoder().encode(newEid);
-    const blockBuf = new Uint8Array(40);
-    blockBuf.set(eidBytes.subarray(0, Math.min(eidBytes.length, 40)));
-    newRow.BlockData = blockBuf;
+    newRow.BlockData = new TextEncoder().encode(newEid);
     if (oldEid && isThumbOff && options?.thumbnailWithExta) {
       const body = updatedExtas.find((e) => e.externalId === oldEid)?.body;
       if (body) {
@@ -593,7 +721,7 @@ export function cloneTextLayer(
 
   for (const row of oldInfos) {
     const newId = infoMap.get(Number(row.MainId))!;
-    const newRow = { ...row };
+    const newRow: Record<string, unknown> = { ...row, CanvasId: canvasId };
     newRow.MainId = newId;
     newRow._PW_ID = infoPw.get(newId);
     newRow.LayerId = newLayerId;
@@ -605,7 +733,7 @@ export function cloneTextLayer(
 
   for (const row of oldMips) {
     const newId = mipMap.get(Number(row.MainId))!;
-    const newRow = { ...row };
+    const newRow: Record<string, unknown> = { ...row, CanvasId: canvasId };
     newRow.MainId = newId;
     newRow._PW_ID = mipPw.get(newId);
     newRow.LayerId = newLayerId;
@@ -615,7 +743,7 @@ export function cloneTextLayer(
 
   for (const row of oldThumbs) {
     const newId = thumbMap.get(Number(row.MainId))!;
-    const newRow = { ...row };
+    const newRow: Record<string, unknown> = { ...row, CanvasId: canvasId };
     newRow.MainId = newId;
     newRow._PW_ID = thumbPw.get(newId);
     newRow.LayerId = newLayerId;
@@ -624,108 +752,55 @@ export function cloneTextLayer(
     insertRow(db, 'LayerThumbnail', newRow);
   }
 
-  const newLayer = { ...src };
-  newLayer.MainId = newLayerId;
-  newLayer._PW_ID = newLayerPw;
-  newLayer.LayerName = layerName;
-  newLayer.LayerUuid = newLayerUuid();
-  newLayer.LayerNextIndex = 0;
-  newLayer.LayerFirstChildIndex = 0;
-  newLayer.LayerOffsetX = 0;
-  newLayer.LayerOffsetY = 0;
-  newLayer.LayerRenderOffscrOffsetX = 0;
-  newLayer.LayerRenderOffscrOffsetY = 0;
-  newLayer.LayerMaskOffsetX = 0;
-  newLayer.LayerMaskOffsetY = 0;
-  newLayer.LayerMaskOffscrOffsetX = 0;
-  newLayer.LayerMaskOffscrOffsetY = 0;
-  newLayer.LayerRenderMipmap = mipMap.get(Number(src.LayerRenderMipmap ?? 0)) ?? 0;
-  newLayer.LayerRenderThumbnail = thumbMap.get(Number(src.LayerRenderThumbnail ?? 0)) ?? 0;
-  newLayer.TextLayerString = textBytes;
-  newLayer.TextLayerAttributes = patched.attributes;
-  newLayer.TextLayerAddAttributesV01 = patched.addAttributes;
-  insertRow(db, 'Layer', newLayer);
-
-  appendChildAtTop(db, parentFolderMainId, newLayerId);
-  syncIdSequences(db, alloc);
-
-  return { newMainId: newLayerId, layerName, extas: updatedExtas };
+  return {
+    mipmapId: mipMap.get(Number(src.LayerRenderMipmap)) ?? 0,
+    thumbnailId: thumbMap.get(Number(src.LayerRenderThumbnail)) ?? 0,
+    extas: updatedExtas,
+  };
 }
 
-/** Normalize layer 5 text TLV bbox for current string + font size (cache-less). */
-export function normalizeTextLayerBbox(
-  db: Database,
-  layerMainId: number,
-  content?: string,
-  fontSizePt?: number,
-): void {
-  const blobs = readTextLayerBlobsFromDb(db, layerMainId);
-  if (!blobs) {
-    throw new LayerOpsError(`Layer MainId=${layerMainId} text blobs missing`);
-  }
-  const attr = parseTextLayerAttributes(blobs.attributes);
-  const id42 = getTlvPayload(attr.entries, 42);
-  const id32 = getTlvPayload(attr.entries, 32);
-  if (!id42 || !id32) {
-    throw new LayerOpsError('id=42/32 missing');
-  }
+// 原稿内の空フォルダーから全縮尺と再描画用サムネイルを複製する。
+export function createLayerRender(db: Database, alloc: IdAllocatorState, folderId: number, layerId: number, extas: ClipExta[]) {
+  const mip = allocMainAndPw(alloc, 'Mipmap');
+  const folder = fetchRow(db, 'Layer', folderId)!;
+  const source = fetchRow(db, 'Mipmap', Number(folder.LayerRenderMipmap))!;
+  const chain = walkMipmapInfoChain(db, Number(source.BaseMipmapInfo));
+  const infos = chain.map(() => allocMainAndPw(alloc, 'MipmapInfo'));
+  const images = chain.map(() => allocMainAndPw(alloc, 'Offscreen'));
 
-  let text = content;
-  if (!text) {
-    const stmt = db.prepare('SELECT TextLayerString FROM Layer WHERE MainId = ?');
-    stmt.bind([layerMainId]);
-    if (!stmt.step()) {
-      stmt.free();
-      throw new LayerOpsError('TextLayerString missing');
-    }
-    const val = stmt.get()[0];
-    stmt.free();
-    text = val instanceof Uint8Array ? new TextDecoder('utf-8').decode(val) : String(val);
-  }
-
-  const current = {
-    right: new DataView(id42.buffer, id42.byteOffset).getUint32(8, true),
-    top: new DataView(id42.buffer, id42.byteOffset + 4).getUint32(0, true),
-  };
-  const fsValue = fontSizePt != null ? encodeFontSizeValue(fontSizePt) : id32;
-  const fontSizeValue =
-    fontSizePt != null
-      ? new DataView(fsValue.buffer, fsValue.byteOffset).getUint32(0, true)
-      : readFontSizeValue(id32);
-
-  const estimated = estimateVerticalTextBBox({
-    text: text!,
-    fontSizeValue,
-    anchorRight: current.right,
-    anchorTop: current.top,
+  // 縮尺ごとに独立した参照を作り、親のキャッシュを保持する。
+  chain.forEach((row, i) => {
+    const image = fetchRow(db, 'Offscreen', Number(row.Offscreen))!;
+    insertRow(db, 'Offscreen', {
+      ...image, MainId: images[i]!.mainId, _PW_ID: images[i]!.pwId, LayerId: layerId,
+      BlockData: new TextEncoder().encode(newExternalId()),
+    });
+    insertRow(db, 'MipmapInfo', {
+      ...row, MainId: infos[i]!.mainId, _PW_ID: infos[i]!.pwId, LayerId: layerId,
+      Offscreen: images[i]!.mainId, NextIndex: infos[i + 1]?.mainId ?? 0,
+    });
   });
-
-  const patch: {
-    charCount: number;
-    bbox: typeof estimated;
-    fontSizePt?: number;
-    multiLine: boolean;
-  } = {
-    charCount: utf16CharCount(text!),
-    bbox: estimated,
-    multiLine: estimated.metrics.multiLine,
+  insertRow(db, 'Mipmap', {
+    ...source, MainId: mip.mainId, _PW_ID: mip.pwId, LayerId: layerId,
+    BaseMipmapInfo: infos[0]!.mainId,
+  });
+  const thumb = fetchRow(db, 'LayerThumbnail', Number(folder.LayerRenderThumbnail))!;
+  const image = fetchRow(db, 'Offscreen', Number(thumb.ThumbnailOffscreen))!;
+  const body = extas.find(e => e.externalId === decodeBlockDataExternalId(image.BlockData))?.body;
+  if (!body) throw new LayerOpsError('原稿のサムネイルがありません');
+  const externalId = newExternalId();
+  const off = allocMainAndPw(alloc, 'Offscreen');
+  const thumbnail = allocMainAndPw(alloc, 'LayerThumbnail');
+  insertRow(db, 'Offscreen', {
+    ...image, MainId: off.mainId, _PW_ID: off.pwId, LayerId: layerId,
+    BlockData: new TextEncoder().encode(externalId),
+  });
+  insertRow(db, 'LayerThumbnail', {
+    ...thumb, MainId: thumbnail.mainId, _PW_ID: thumbnail.pwId, LayerId: layerId,
+    ThumbnailOffscreen: off.mainId,
+  });
+  return {
+    mipmapId: mip.mainId, thumbnailId: thumbnail.mainId, offscreenId: images[0]!.mainId,
+    extas: [...extas, { externalId, body }],
   };
-  if (fontSizePt != null) {
-    patch.fontSizePt = fontSizePt;
-  }
-
-  const patched = patchTextLayerTlv(blobs.attributes, blobs.addAttributes, patch);
-  db.run(
-    'UPDATE Layer SET TextLayerAttributes = ?, TextLayerAddAttributesV01 = ? WHERE MainId = ?',
-    [patched.attributes, patched.addAttributes, layerMainId],
-  );
-}
-
-export function setCanvasCurrentLayer(db: Database, layerMainId: number): void {
-  db.run('UPDATE Canvas SET CanvasCurrentLayer = ? WHERE MainId = 2', [layerMainId]);
-}
-
-export function setLayerSelect(db: Database, layerMainId: number): void {
-  db.run('UPDATE Layer SET LayerSelect = 0');
-  db.run('UPDATE Layer SET LayerSelect = 1 WHERE MainId = ?', [layerMainId]);
 }

@@ -4,19 +4,16 @@
  */
 
 export const FONT_SIZE_SCALE = 49.625;
-export const MM_PER_PT = 2.8346457;
-/**
- * CSP 行間 vs prototype default (id=13 = MM_PER_PT, id=37 = 283).
- * 0.5 matches CSP usersave after 行間を半分 (id=13 = 1.4173228, id=37 = 142).
- */
-export const LINE_SPACING_SCALE = 0.5;
-export const LINE_SPACING_MM = MM_PER_PT * LINE_SPACING_SCALE;
+// CSPで保存した見本のサイズ20・行間14.4。表示値とファイル内の単位は異なる。
+export const DIALOGUE_FONT_VALUE = 1424;
+export const LINE_SPACING_SCALE = 14.4 / 20;
+export const LINE_SPACING_MM = 10.194815446077444;
 /** L5 @ 8pt vertical column width and line pitch (px); scales linearly with font size. */
 export const COLUMN_WIDTH_8PT_PX = 33;
 export const LINE_PITCH_8PT_PX = 33;
 /**
  * Prototype L7 行間 at 8pt ((204−33)/3). Tighter than CSP's default after a
- * font-size change; bbox width uses 1.5em column pitch instead (see
+ * font-size change; bbox width uses 1.72em column pitch instead (see
  * verticalTextMetrics). Kept for documentation / sample comparison.
  */
 export const INTER_COLUMN_PITCH_8PT_PX = 57;
@@ -25,7 +22,7 @@ export const MULTI_LINE_HEIGHT_PAD_8PT_PX = 2;
 export const BASE_FONT_SIZE_PT = 8;
 
 /** Run-array TLV ids (full form in Attributes, compact in AddAttributes). */
-export const RUN_ARRAY_IDS = new Set([11, 12, 13, 18, 26, 29, 30, 65]);
+export const RUN_ARRAY_IDS = new Set([11, 12, 13, 16, 18, 20, 26, 29, 30, 65]);
 
 export class TextTlvError extends Error {
   constructor(message: string) {
@@ -70,6 +67,7 @@ export interface TextLayerPatch {
   positionDelta?: { x: number; y: number };
   /** Font size in typographic points (updates id=32 and id=13 f64[0]). */
   fontSizePt?: number;
+  dialogueStyle?: boolean;
   /** Scale bbox width/height by this factor (used with fontSizePt). */
   bboxScale?: number;
   /** Offscreen MainId reference (id=50); set 0 to drop float cache. */
@@ -375,11 +373,8 @@ export function verticalTextMetrics(text: string, fontSizeValue: number): Vertic
   const scale = fontSizePt / BASE_FONT_SIZE_PT;
   const glyphColumnWidth = Math.round(COLUMN_WIDTH_8PT_PX * scale);
   const linePitchPx = Math.round(LINE_PITCH_8PT_PX * scale);
-  // Default CSP 行間 is ~1em extra (2em column pitch). LINE_SPACING_SCALE 0.5
-  // → 1.5em. floor() matches 2026-09-10 usersave 2-col @ 6.75pt width 69.
-  const interColumnPitchPx = Math.floor(
-    COLUMN_WIDTH_8PT_PX * (1 + LINE_SPACING_SCALE) * scale,
-  );
+  // 見本の2列幅324pxに合わせ、文字幅と列送りを別々に丸める。
+  const interColumnPitchPx = Math.round(glyphColumnWidth * (1 + LINE_SPACING_SCALE));
   const lineCount = explicitLineCount(text);
   const maxLineChars = maxLineUtf16CharCount(text);
   const multiLine = lineCount > 1;
@@ -405,7 +400,7 @@ export function verticalTextMetrics(text: string, fontSizeValue: number): Vertic
   };
 }
 
-/** Horizontal-text layout. Width follows max line glyphs; height uses 1.25em row pitch. */
+/** Horizontal-text layout. Width follows max line glyphs; height uses 1.36em row pitch. */
 export function horizontalTextMetrics(text: string, fontSizeValue: number): VerticalTextMetrics {
   const fontSizePt = fontSizeValue / FONT_SIZE_SCALE;
   const scale = fontSizePt / BASE_FONT_SIZE_PT;
@@ -611,6 +606,20 @@ function applyBBoxToEntries(
   syncScalarPair(attrEntries, addEntries, 72, hintPayload);
 }
 
+// 見本の文字範囲書式を全文に適用する。字間0・自動縦中横4文字・約物半角を
+// 個別に推測せず、CSPが保存した通常属性と追加属性の組をそのまま保持する。
+// 旧雛形と異なる範囲だけを置き換える。文字数は本文から再計算する。
+const dialogueRuns = new Map<number, Uint8Array>([
+  [11, new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 56, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 89, 64, 15, 0, 73, 0, 45, 0, 79, 0, 84, 0, 70, 0, 162, 48, 243, 48, 193, 48, 195, 48, 175, 48, 83, 0, 116, 0, 100, 0, 32, 0, 66, 0])],
+  [16, new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0])],
+  [20, new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0])],
+  [26, new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 114, 77, 160, 103, 208, 250, 88, 64, 0, 0, 0, 0, 0, 0, 89, 64])],
+  // 3行以上の旧雛形に残る文字別設定表を、見本と同じ単一区間にする。
+  [30, new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0])],
+]);
+const fontRunFlags = new Uint8Array([1, 0, 0, 0, 14, 0, 0, 0, 0, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+const styleRunFlags = new Uint8Array([1, 0, 0, 0, 4, 0, 0, 0, 1, 0, 0, 0]);
+
 /** Apply a patch to both Attributes (full) and AddAttributes (compact) blobs. */
 export function patchTextLayerTlv(
   attributes: Uint8Array,
@@ -629,7 +638,11 @@ export function patchTextLayerTlv(
   if (patch.charCount != null) {
     const count = patch.charCount;
     for (const id of RUN_ARRAY_IDS) {
-      const full = getTlvPayload(attrEntries, id);
+      const original = getTlvPayload(attrEntries, id);
+      const full = patch.dialogueStyle ? dialogueRuns.get(id) ?? original : original;
+      if (patch.dialogueStyle) {
+        setTlvPayload(addEntries, id, id === 11 ? fontRunFlags : styleRunFlags);
+      }
       if (full) {
         setTlvPayload(attrEntries, id, patchFullRunVtype(full, count));
       }

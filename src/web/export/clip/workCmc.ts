@@ -4,11 +4,10 @@
  * was checked against CSP EX (docs/spec/07-cmc.md, docs/validation/V8-cmc.md
  * in https://github.com/nanikasheila/csp-format).
  *
- * Every page is a single right-bound page; the whole canvas is the trim
- * (no bleed), since the app has no bleed.
+ * 右綴じの単ページ作品。トンボと塗り足しは原稿に合わせる。
  */
 import type { Database, SqlJsStatic, SqlValue } from 'sql.js';
-import { CLIP_CANVAS_HEIGHT, CLIP_CANVAS_WIDTH, CLIP_CANVAS_RESOLUTION } from './exportConstants';
+import { CLIP_CANVAS_RESOLUTION } from './exportConstants';
 
 const UNIT_MM = 2;
 const BIND_RIGHT = 1;
@@ -16,8 +15,9 @@ const ROOT_NODE = 1;
 const NODE_ROOT = 0;
 const NODE_PAGE = 2;
 
-const TRIM_WIDTH_MM = (CLIP_CANVAS_WIDTH * 25.4) / CLIP_CANVAS_RESOLUTION;
-const TRIM_HEIGHT_MM = (CLIP_CANVAS_HEIGHT * 25.4) / CLIP_CANVAS_RESOLUTION;
+// 原稿用紙の寸法と仕上がり枠は別々に保持する。
+const PAPER_WIDTH_MM = 257;
+const PAPER_HEIGHT_MM = 364;
 
 export interface ComicPageInfo {
   /** Position in the work, counted from 0. */
@@ -72,23 +72,22 @@ function storyColumns(title: string): Row {
 }
 
 /** Crop frame (トンボ) columns: `CropFrame*` on a page, `DefaultPage*` in the .cmc. */
-function cropFrameColumns(page: boolean): Row {
-  const pick = (pageName: string, cmcName: string) => (page ? pageName : cmcName);
+function cropFrameColumns(): Row {
   return [
-    [pick('CropFrameWidth', 'DefaultPageCropWidth'), TRIM_WIDTH_MM],
-    [pick('CropFrameHeight', 'DefaultPageCropHeight'), TRIM_HEIGHT_MM],
-    [pick('CropFrameDitch', 'DefaultPageCropDitch'), 0.0],
-    [pick('CropFrameCropOffsetX', 'DefaultPageCropOffsetX'), 0.0],
-    [pick('CropFrameCropOffsetY', 'DefaultPageCropOffsetY'), 0.0],
-    [pick('CropFrameInnerWidth', 'DefaultPageCropInnerWidth'), TRIM_WIDTH_MM],
-    [pick('CropFrameInnerHeight', 'DefaultPageCropInnerHeight'), TRIM_HEIGHT_MM],
-    [pick('CropFrameInnerOffsetX', 'DefaultPageCropInnerOffsetX'), 0.0],
-    [pick('CropFrameInnerOffsetY', 'DefaultPageCropInnerOffsetY'), 0.0],
-    [pick('CropFrameSafeMarginLeft', 'DefaultPageSafeMarginLeft'), 0.0],
-    [pick('CropFrameSafeMarginTop', 'DefaultPageSafeMarginTop'), 0.0],
-    [pick('CropFrameSafeMarginRight', 'DefaultPageSafeMarginRight'), 0.0],
-    [pick('CropFrameSafeMarginBottom', 'DefaultPageSafeMarginBottom'), 0.0],
-    [pick('CropFrameMergeDitch', 'DefaultPageCropMergeDitch'), 0.0],
+    ['DefaultPageCropWidth', 214],
+    ['DefaultPageCropHeight', 307],
+    ['DefaultPageCropDitch', 6],
+    ['DefaultPageCropOffsetX', 0.0],
+    ['DefaultPageCropOffsetY', 0.0],
+    ['DefaultPageCropInnerWidth', 181.6],
+    ['DefaultPageCropInnerHeight', 270],
+    ['DefaultPageCropInnerOffsetX', 0.0],
+    ['DefaultPageCropInnerOffsetY', -0.6],
+    ['DefaultPageSafeMarginLeft', 0.0],
+    ['DefaultPageSafeMarginTop', 0.0],
+    ['DefaultPageSafeMarginRight', 0.0],
+    ['DefaultPageSafeMarginBottom', 0.0],
+    ['DefaultPageCropMergeDitch', 0.0],
   ];
 }
 
@@ -128,8 +127,8 @@ function updateColumns(db: Database, table: string, row: Row, where = ''): void 
 export function setComicPageColumns(db: Database, page: ComicPageInfo): void {
   updateColumns(db, 'Canvas', [
     ['CanvasUnit', UNIT_MM],
-    ['CanvasWidth', TRIM_WIDTH_MM],
-    ['CanvasHeight', TRIM_HEIGHT_MM],
+    ['CanvasWidth', PAPER_WIDTH_MM],
+    ['CanvasHeight', PAPER_HEIGHT_MM],
     ['CanvasDoublePage', 0],
     ['ComicBindPosition', BIND_RIGHT],
     ['ComicHasComicCover', 0],
@@ -143,7 +142,6 @@ export function setComicPageColumns(db: Database, page: ComicPageInfo): void {
     ['CropFrameDesignationType', 1],
     ['CropFrameShow', 1],
     ['SafeFrameShow', 0],
-    ...cropFrameColumns(true),
     ...storyColumns(page.title),
   ]);
 }
@@ -173,11 +171,11 @@ export function buildWorkCmc(input: BuildWorkCmcInput): Uint8Array {
       ['ComicCoverExist', 0],
       ...storyColumns(input.title),
       ['DefaultPageUnit', UNIT_MM],
-      ['DefaultPageWidth', TRIM_WIDTH_MM],
-      ['DefaultPageHeight', TRIM_HEIGHT_MM],
+      ['DefaultPageWidth', PAPER_WIDTH_MM],
+      ['DefaultPageHeight', PAPER_HEIGHT_MM],
       ['DefaultPageResolution', CLIP_CANVAS_RESOLUTION],
       ['DefaultPageDoublePage', 0],
-      ...cropFrameColumns(false),
+      ...cropFrameColumns(),
       ['DefaultPageCropOptionFlag', 0],
       ['DefaultPageUseCropFrame', 1],
       ['DefaultPageSettingType', 'Comic'],

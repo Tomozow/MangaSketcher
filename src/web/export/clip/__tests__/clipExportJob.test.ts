@@ -8,7 +8,7 @@ import type { Rect } from '../../../../domain/types';
 import { ClipExportJob, type ClipExportJobDeps } from '../clipExportJob';
 import type { ClipExportStartMessage, ClipWorkerResponse } from '../clipExportProtocol';
 import { CSFCHUNK_MAGIC_BYTES, parseClip } from '../container';
-import { CLIP_CANVAS_HEIGHT, CLIP_CANVAS_WIDTH } from '../exportConstants';
+import { CLIP_PREVIEW_HEIGHT, CLIP_PREVIEW_WIDTH } from '../exportConstants';
 
 const TEMPLATE_PATH = join(process.cwd(), 'public', 'clip-export-template.clip');
 const WORK_TEMPLATE_PATH = join(process.cwd(), 'public', 'clip-export-work-template.cmc');
@@ -47,8 +47,8 @@ function makeStart(overrides: Partial<ClipExportStartMessage> = {}): ClipExportS
 }
 
 function markerRgba(): Uint8Array {
-  const rgba = new Uint8Array(CLIP_CANVAS_WIDTH * CLIP_CANVAS_HEIGHT * 4);
-  const px = (50 * CLIP_CANVAS_WIDTH + 50) * 4;
+  const rgba = new Uint8Array(CLIP_PREVIEW_WIDTH * CLIP_PREVIEW_HEIGHT * 4);
+  const px = (50 * CLIP_PREVIEW_WIDTH + 50) * 4;
   rgba[px + 3] = 255;
   return rgba;
 }
@@ -140,7 +140,7 @@ describe('ClipExportJob', () => {
       const db = new sql.Database(parsed.sqliteBytes);
       try {
         const count = db.exec(
-          'SELECT COUNT(*) FROM Layer WHERE TextLayerString IS NOT NULL',
+          'SELECT COUNT(*) FROM Layer WHERE TextLayerString IS NOT NULL AND LayerType <> 800',
         )[0]!.values[0]![0];
         expect(count).toBe(1);
         // Page 1 is left, page 2 right (right binding, starts on the left).

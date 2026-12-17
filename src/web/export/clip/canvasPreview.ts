@@ -6,14 +6,10 @@ import { zlibSync, unzlibSync } from 'fflate';
 import type { Database } from 'sql.js';
 import type { Rect } from '../../../domain/types';
 import { drawPageTextsOnThumb } from '../../ink/drawPageTextsOnThumb';
-import { getOffscreenExternalId } from './clipDb';
-import type { ClipExta } from './container';
 import {
-  CLIP_CANVAS_HEIGHT,
-  CLIP_CANVAS_WIDTH,
-  CLIP_PAGE_TEMPLATE_OFFSCREEN_ID,
+  CLIP_PREVIEW_HEIGHT,
+  CLIP_PREVIEW_WIDTH,
 } from './exportConstants';
-import { decodeColorOffscreen } from './raster';
 
 const PNG_SIG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 
@@ -151,23 +147,20 @@ export function alphaOverRgba(dst: Uint8Array, src: Uint8Array): void {
   }
 }
 
-export function readPageTemplateRgba(db: Database, extas: ClipExta[]): Uint8Array {
-  const eid = getOffscreenExternalId(db, CLIP_PAGE_TEMPLATE_OFFSCREEN_ID);
-  if (!eid) {
-    throw new Error('page_template Offscreen external id missing');
-  }
-  const body = extas.find((e) => e.externalId === eid)?.body;
-  if (!body) {
-    throw new Error(`page_template Exta missing for ${eid}`);
-  }
-  return decodeColorOffscreen(body, CLIP_CANVAS_WIDTH, CLIP_CANVAS_HEIGHT);
+export function readPageTemplateRgba(db: Database): Uint8Array {
+  // 枠を含む合成済みのPNGを背景に使う。
+  const png = db.exec('SELECT ImageData FROM CanvasPreview WHERE MainId = 1')[0]?.values[0]?.[0];
+  if (!(png instanceof Uint8Array)) throw new Error('CanvasPreview missing');
+  const { width, height, rgba } = decodeRgbaPng(png);
+  if (width !== CLIP_PREVIEW_WIDTH || height !== CLIP_PREVIEW_HEIGHT) throw new Error('Unexpected preview size');
+  return rgba;
 }
 
 export function writeCanvasPreview(
   db: Database,
   png: Uint8Array,
-  width = CLIP_CANVAS_WIDTH,
-  height = CLIP_CANVAS_HEIGHT,
+  width = CLIP_PREVIEW_WIDTH,
+  height = CLIP_PREVIEW_HEIGHT,
 ): void {
   db.run(
     'UPDATE CanvasPreview SET ImageType = 1, ImageWidth = ?, ImageHeight = ?, ImageData = ? WHERE MainId = 1',
@@ -196,7 +189,7 @@ function getPreviewContext(): OffscreenCanvasRenderingContext2D | null {
     previewCtx = null;
     return null;
   }
-  const canvas = new OffscreenCanvas(CLIP_CANVAS_WIDTH, CLIP_CANVAS_HEIGHT);
+  const canvas = new OffscreenCanvas(CLIP_PREVIEW_WIDTH, CLIP_PREVIEW_HEIGHT);
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   previewCtx = ctx;
   return ctx;
@@ -206,16 +199,16 @@ function paintPreviewTexts(rgba: Uint8Array, texts: readonly PreviewText[], rast
   const ctx = getPreviewContext();
   if (!ctx || texts.length === 0) return;
   const clamped = new Uint8ClampedArray(rgba);
-  ctx.putImageData(new ImageData(clamped, CLIP_CANVAS_WIDTH, CLIP_CANVAS_HEIGHT), 0, 0);
+  ctx.putImageData(new ImageData(clamped, CLIP_PREVIEW_WIDTH, CLIP_PREVIEW_HEIGHT), 0, 0);
   drawPageTextsOnThumb(
     ctx,
     texts.map((t) => ({ ...t, color: '#1A1A1A' })),
     rasterWidth,
     rasterHeight,
-    CLIP_CANVAS_WIDTH,
-    CLIP_CANVAS_HEIGHT,
+    CLIP_PREVIEW_WIDTH,
+    CLIP_PREVIEW_HEIGHT,
   );
-  const painted = ctx.getImageData(0, 0, CLIP_CANVAS_WIDTH, CLIP_CANVAS_HEIGHT);
+  const painted = ctx.getImageData(0, 0, CLIP_PREVIEW_WIDTH, CLIP_PREVIEW_HEIGHT);
   rgba.set(painted.data);
 }
 
@@ -228,5 +221,5 @@ export function rasterizeCanvasPreviewPng(input: {
 }): Uint8Array {
   const rgba = compositePreviewRgba(input.templateRgba, input.lineartRgba);
   paintPreviewTexts(rgba, input.texts, input.rasterWidth, input.rasterHeight);
-  return encodeRgbaPng(rgba, CLIP_CANVAS_WIDTH, CLIP_CANVAS_HEIGHT);
+  return encodeRgbaPng(rgba, CLIP_PREVIEW_WIDTH, CLIP_PREVIEW_HEIGHT);
 }
