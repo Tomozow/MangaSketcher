@@ -324,6 +324,8 @@ export function encodeColorOffscreen(
   rgba: Uint8Array | Uint8ClampedArray,
   width: number,
   height: number,
+  sourceWidth = width,
+  sourceHeight = height,
 ): EncodeColorOffscreenResult {
   const { gridW, gridH } = gridFor(width, height);
 
@@ -343,9 +345,24 @@ export function encodeColorOffscreen(
   const rawScratch = new Uint8Array(RAW_SIZE);
   const rawScratch32 = IS_LE ? new Uint32Array(rawScratch.buffer, TILE_PIXELS, TILE_PIXELS) : null;
 
+  // iPadで原寸RGBA（約200MB）を確保せず、256行ずつ拡大する。
+  const scaled = sourceWidth !== width || sourceHeight !== height;
+  const strip = scaled ? new Uint32Array(width * TILE) : null;
+  const pixels = scaled ? new Uint32Array(src8.buffer, src8.byteOffset, src8.byteLength / 4) : null;
   for (let ty = 0; ty < gridH; ty++) {
     const tileY = ty * TILE;
     const covH = Math.min(TILE, Math.max(0, height - tileY));
+    if (strip && pixels) {
+      for (let y = 0; y < covH; y++) {
+        const row = Math.floor((tileY + y) * sourceHeight / height) * sourceWidth;
+        for (let x = 0; x < width; x++) {
+          strip[y * width + x] = pixels[row + Math.floor(x * sourceWidth / width)]!;
+        }
+      }
+      src8 = new Uint8Array(strip.buffer);
+      if (IS_LE) src32 = strip;
+    }
+    const sourceY = scaled ? 0 : tileY;
     for (let tx = 0; tx < gridW; tx++) {
       const tileX = tx * TILE;
       const covW = Math.min(TILE, Math.max(0, width - tileX));
@@ -354,7 +371,7 @@ export function encodeColorOffscreen(
 
       let tile: EncodedTile | null = null;
       if (src32) {
-        const pixel = scanUniform(src32, width, tileX, tileY, covW, covH);
+        const pixel = scanUniform(src32, width, tileX, sourceY, covW, covH);
         // Partial tiles are zero-padded, so only a uniform value of 0 stays uniform.
         if (pixel >= 0 && (full || pixel === 0)) {
           tile = encodeUniformTile(pixel);
@@ -363,9 +380,9 @@ export function encodeColorOffscreen(
       if (!tile) {
         if (!full) rawScratch.fill(0);
         if (src32 && rawScratch32) {
-          extractTileLE(src32, width, tileX, tileY, covW, covH, rawScratch, rawScratch32);
+          extractTileLE(src32, width, tileX, sourceY, covW, covH, rawScratch, rawScratch32);
         } else {
-          extractTileBytes(src8, width, tileX, tileY, covW, covH, rawScratch);
+          extractTileBytes(src8, width, tileX, sourceY, covW, covH, rawScratch);
         }
         const z = zlibSync(rawScratch, { level: 1 });
         tile = { z, checksum: blockChecksum(z.length, z) };

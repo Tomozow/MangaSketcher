@@ -153,7 +153,9 @@ describe('runClipExport', () => {
     if (start.type !== 'start') {
       throw new Error('first message must be start');
     }
-    expect(start.entryNames).toEqual(['001.clip', '002.clip']);
+    expect(start.entryNames).toEqual(['page0001.clip', 'page0002.clip']);
+    expect(start.workName).toBe('企画');
+    expect(start.startsOnLeft).toBe(true);
     expect(start.pages).toHaveLength(2);
     expect(start.pages[0]!.texts[0]!.content).toBe('あいうえお');
   });

@@ -22,7 +22,7 @@
 | --- | --- | --- |
 | `png` | PNG | 1 ページなら PNG 1 ファイル。2 ページ以上なら PNG + `text.txt` の ZIP（`docs/export-workspace-spec.md`） |
 | `pdf` | PDF | 対象ページを 1 つの PDF にしたもの |
-| `clip` | CLIP | 1 ページなら `.clip` 1 ファイル。2 ページ以上なら `.clip` の ZIP（現行 CLIP 書き出し） |
+| `clip` | CLIP | 1 ページなら `.clip` 1 ファイル。2 ページ以上なら CSP の作品（`.cmc` とページの `.clip`）を入れた ZIP |
 | `miniJpg` | ミニネーム用JPG | ワークスペース全ページを、画面と同じ見開き配置で 1 枚の JPEG にしたもの |
 | `pack` | バックアップZIP | 現行のプロジェクトパック ZIP（`exportProjectPack`） |
 
@@ -269,7 +269,20 @@ Catalog の `ViewerPreferences` に `Direction: R2L` を付ける。`PageLayout`
 
 合成・ZIP 内部・encode 待ちは現行仕様のまま、入力ページ列だけを §2.3 の集合に差し替える。
 
-CLIP の 1 ページは現行 `mode: 'single'`。2 ページ以上は現行 `mode: 'zip'`。ワーカー・キャンセルプロトコルは現行を使う。パネル上の「.clip形式で保存」「このページを.clipで保存」は廃止し、§2 の共通 UI に統合する。
+CLIP の 1 ページは現行 `mode: 'single'`。2 ページ以上は `mode: 'zip'` で、ZIP のフォルダに CSP の作品 `{stem}.cmc` と `page0001.clip`… を入れる（§7.1）。ワーカー・キャンセルプロトコルは現行を使う。パネル上の「.clip形式で保存」「このページを.clipで保存」は廃止し、§2 の共通 UI に統合する。
+
+
+### 7.1 CLIP の作品（.cmc）
+
+2 ページ以上の CLIP は、CSP EX で `.cmc` を開くとページ管理に全ページが並ぶ作品にする。値は csp-format（https://github.com/nanikasheila/csp-format）の `work.rs` と同じで、CSP EX で確かめられたもの。雛形の `.cmc` は csp-format の `blank-work.cmc`（`public/clip-export-work-template.cmc`、MIT。`THIRD_PARTY_NOTICES.md`）。
+
+- 右綴じ。ページはすべて単ページ（見開きに結合しない）
+- 開始側: 書き出す最初のページのワークスペース番号が奇数なら左、偶数なら右（画面の見開き [1][余白] / [3][2] と同じ左右）
+- 仕上がり = キャンバス全体（1518×2150px @600dpi = 64.262×91.017mm）、裁ち落とし 0
+- 作品名 = プロジェクト名、作者名は空。作品情報・ノンブルのレイヤーは作らない（CSP の作品の基本設定で「ページごとに変更された設定をリセットする」を使うと CSP が作る）
+- `BookBindWarning` は 0（CSP がページを開くと計算し直す）
+- ページの `.clip` は単体でも開ける（PRO で `.cmc` を開けるかは未確認）
+- CSP EX で確認済み（2026-10-27、`sample/_experiments/E8_work/`）: ページの並び・左右・作品の基本設定が上のとおり
 
 ---
 
