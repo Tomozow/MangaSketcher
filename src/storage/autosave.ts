@@ -50,6 +50,8 @@ export type AutosaveDelays = {
 
 export type AutosaveManagerOptions = {
   db?: StorageDatabase;
+  /** 作品の保存が確定した世代だけ、移動元の共通ストックに反映する。 */
+  onCommitted?: (doc: EditorDocument) => Promise<void>;
   getEncodedPng: () => ReadonlyMap<string, ArrayBuffer>;
   onStatusChange?: (status: AutosaveStatus) => void;
   getDelays?: () => AutosaveDelays;
@@ -92,6 +94,7 @@ function sameStatus(a: AutosaveStatus, b: AutosaveStatus): boolean {
 }
 
 export class AutosaveManager {
+  private readonly onCommitted?: AutosaveManagerOptions['onCommitted'];
   private readonly explicitDb?: StorageDatabase;
   private readonly getEncodedPng: () => ReadonlyMap<string, ArrayBuffer>;
   private readonly onStatusChange?: (status: AutosaveStatus) => void;
@@ -124,6 +127,7 @@ export class AutosaveManager {
   private storedPng: ReadonlyMap<string, ArrayBuffer> | undefined;
 
   constructor(options: AutosaveManagerOptions) {
+    this.onCommitted = options.onCommitted;
     this.explicitDb = options.db;
     this.getEncodedPng = options.getEncodedPng;
     this.onStatusChange = options.onStatusChange;
@@ -366,6 +370,7 @@ export class AutosaveManager {
         snapshot: 'guarded',
       });
       this.noteCommitted(job.doc, sources);
+      if (this.onCommitted) await this.onCommitted(job.doc);
       void requestPersistentStorage();
       this.setFailures(0);
       if (job.saveGen === this.saveGen) {

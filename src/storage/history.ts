@@ -1,3 +1,4 @@
+import { sharedStockMoves } from '../domain/types';
 import { cloneEditorDocument } from './editorDocument';
 import { withLiveTextSelection, withoutTextSelection } from '../domain/text';
 import {
@@ -107,6 +108,20 @@ export function pushEditorHistory(
     present: cloneEditorDocument(nextPresent),
     past,
     future: [],
+  };
+}
+
+// 登録以前の履歴では、共通側に新しい行が存在しない。さらに前まで戻しても再出現させない。
+export function recordSharedDeposit(history: EditorHistory, rowIds: string[]): EditorHistory {
+  return {
+    ...history,
+    past: history.past.map(entry => ({
+      ...entry,
+      doc: {
+        ...entry.doc,
+        [sharedStockMoves]: new Set([...(entry.doc[sharedStockMoves] ?? []), ...rowIds]),
+      },
+    })),
   };
 }
 

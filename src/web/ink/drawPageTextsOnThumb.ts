@@ -8,6 +8,7 @@ import type { PageText, Rect } from '../../domain/types';
 import { writingModeOf } from '../../domain/types';
 import {
   expandTextBoxWidthToColumns,
+  glyphAdvance,
   horizontalRowPitch,
   verticalColumnPitch,
 } from '../../domain/textWrap';
@@ -103,7 +104,7 @@ export function drawPageTextsOnThumb(
         if (glyph === '\r') {
           continue;
         }
-        const wrap = glyph === '\n' || x + fontPx > box.x + box.width + 0.01;
+        const wrap = glyph === '\n' || x + glyphAdvance(glyph, fontPx) > box.x + box.width + 0.01;
         if (wrap) {
           y += pitch;
           x = box.x;
@@ -118,7 +119,7 @@ export function drawPageTextsOnThumb(
           ctx.strokeText!(glyph, x, y);
         }
         ctx.fillText(glyph, x, y);
-        x += fontPx;
+        x += glyphAdvance(glyph, fontPx);
       }
     } else {
       ctx.textAlign = 'center';
@@ -128,7 +129,7 @@ export function drawPageTextsOnThumb(
         if (glyph === '\r') {
           continue;
         }
-        const wrap = glyph === '\n' || y + fontPx > box.y + box.height + 0.01;
+        const wrap = glyph === '\n' || y + glyphAdvance(glyph, fontPx) > box.y + box.height + 0.01;
         if (wrap) {
           colX -= pitch;
           y = box.y;
@@ -141,7 +142,7 @@ export function drawPageTextsOnThumb(
         }
         const gx = colX + pitch / 2;
         paintVerticalGlyph(ctx, glyph, gx, y, fontPx, outline);
-        y += fontPx;
+        y += glyphAdvance(glyph, fontPx);
       }
     }
     ctx.restore();

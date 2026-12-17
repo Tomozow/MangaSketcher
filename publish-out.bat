@@ -52,31 +52,33 @@ if exist "%STAGING%" (
 )
 
 echo Staging a clean payload in %STAGING%\ ...
-mkdir "%STAGING%\out" 2>nul
-mkdir "%STAGING%\scripts\static-host" 2>nul
+mkdir "%STAGING%\app\out" 2>nul
+mkdir "%STAGING%\app\scripts\static-host" 2>nul
 
-robocopy "out" "%STAGING%\out" /E /NFL /NDL /NJH /NJS /nc /ns /np
+robocopy "out" "%STAGING%\app\out" /E /NFL /NDL /NJH /NJS /nc /ns /np
 if errorlevel 8 (
   echo Copy of out\ failed. Close Chrome if MangaSketcher is open.
   if not defined NO_PAUSE pause
   exit /b 1
 )
 
-copy /Y "scripts\lanHttpsShared.mjs" "%STAGING%\scripts\lanHttpsShared.mjs" >nul
-copy /Y "scripts\static-host\start.mjs" "%STAGING%\scripts\static-host\start.mjs" >nul
-copy /Y "scripts\static-host\lan.mjs" "%STAGING%\scripts\static-host\lan.mjs" >nul
-copy /Y "scripts\static-host\lanPackHub.mjs" "%STAGING%\scripts\static-host\lanPackHub.mjs" >nul
-copy /Y "scripts\static-host\roots.mjs" "%STAGING%\scripts\static-host\roots.mjs" >nul
-copy /Y "scripts\publish\start-all.bat" "%STAGING%\start-all.bat" >nul
-copy /Y "scripts\publish\MangaSketcher.vbs" "%STAGING%\MangaSketcher.vbs" >nul
+copy /Y "scripts\lanHttpsShared.mjs" "%STAGING%\app\scripts\lanHttpsShared.mjs" >nul
+copy /Y "scripts\static-host\start.mjs" "%STAGING%\app\scripts\static-host\start.mjs" >nul
+copy /Y "scripts\static-host\lan.mjs" "%STAGING%\app\scripts\static-host\lan.mjs" >nul
+copy /Y "scripts\static-host\lanPackHub.mjs" "%STAGING%\app\scripts\static-host\lanPackHub.mjs" >nul
+copy /Y "scripts\static-host\roots.mjs" "%STAGING%\app\scripts\static-host\roots.mjs" >nul
+copy /Y "scripts\publish\start-all.bat" "%STAGING%\app\start-all.bat" >nul
+copy /Y "scripts\publish\ensure-node.ps1" "%STAGING%\app\ensure-node.ps1" >nul
+copy /Y "scripts\publish\download-node.bat" "%STAGING%\app\download-node.bat" >nul
+copy /Y "scripts\publish\MangaSketcher.vbs" "%STAGING%\app\MangaSketcher.vbs" >nul
 if errorlevel 1 (
   echo Copy of MangaSketcher launcher failed.
   if not defined NO_PAUSE pause
   exit /b 1
 )
-node scripts/publish/write-shortcut.mjs "%CD%\%STAGING%"
+node scripts/publish/write-launcher.mjs "%CD%\%STAGING%"
 if errorlevel 1 (
-  echo Could not write MangaSketcher.lnk / .ico
+  echo Could not compile MangaSketcher.exe
   if not defined NO_PAUSE pause
   exit /b 1
 )
@@ -84,10 +86,18 @@ if errorlevel 1 (
 mkdir "%DEST%" 2>nul
 for /f %%I in ('powershell -NoProfile -Command "Get-Date -Format yyMMdd"') do set "STAMP=%%I"
 set "ZIP=%DEST%\MangaSketcher-!STAMP!.zip"
-if exist "!ZIP!" del /q "!ZIP!"
+if not exist "!ZIP!" goto zipready
+set /a N=2
+:nextzip
+set "ZIP=%DEST%\MangaSketcher-!STAMP!-!N!.zip"
+if exist "!ZIP!" (
+  set /a N+=1
+  goto nextzip
+)
+:zipready
 
 echo Writing !ZIP! ...
-tar.exe -C "%STAGING%" -a -c -f "!ZIP!" out scripts start-all.bat MangaSketcher.vbs MangaSketcher.ico MangaSketcher.lnk
+tar.exe -C "%STAGING%" -a -c -f "!ZIP!" MangaSketcher.exe app
 if errorlevel 1 (
   echo Zip failed.
   if not defined NO_PAUSE pause
@@ -97,9 +107,10 @@ if errorlevel 1 (
 rd /s /q "%STAGING%"
 if exist "%DEST%\app" rd /s /q "%DEST%\app"
 if exist "%DEST%\MangaSketcher.lnk" del /q "%DEST%\MangaSketcher.lnk"
+if exist "%DEST%\MangaSketcher.exe" del /q "%DEST%\MangaSketcher.exe"
 
 echo Done: %CD%\!ZIP!
-echo Recipients: unzip, install Node.js, then double-click MangaSketcher.lnk
+echo Recipients: unzip, then double-click MangaSketcher.exe (Node.js is fetched on first run if missing)
 if not defined NO_PAUSE pause
 endlocal
 exit /b 0

@@ -18,6 +18,7 @@ import {
 } from '@/src/domain/stripGeometry';
 import type { EditorDocument } from '@/src/storage/types';
 import {
+  HALF_WIDTH_SPACE_DISPLAY,
   layoutVisibleTextBox,
   TEXT_WRAP_HORIZONTAL_LINE_HEIGHT,
   TEXT_WRAP_LINE_HEIGHT,
@@ -161,7 +162,7 @@ function PageTextGlyphs({
             className={styles.pageTextRow}
             style={{ top: `${row * TEXT_WRAP_HORIZONTAL_LINE_HEIGHT}em` }}
           >
-            {line}
+            {line.replaceAll(' ', HALF_WIDTH_SPACE_DISPLAY)}
           </span>
         ))}
       </>
@@ -175,7 +176,7 @@ function PageTextGlyphs({
           className={styles.pageTextCol}
           style={{ right: `${column * TEXT_WRAP_LINE_HEIGHT}em` }}
         >
-          {line}
+          {line.replaceAll(' ', HALF_WIDTH_SPACE_DISPLAY)}
         </span>
       ))}
     </>

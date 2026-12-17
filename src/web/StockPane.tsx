@@ -205,6 +205,9 @@ function stockDragGhostKeys(
 }
 
 export type StockPaneProps = {
+  workspaceEngine?: InkEngine | null;
+  onStockDrop?: (actions: EditorDocumentAction[]) => void;
+  onTextDrop?: (actions: EditorDocumentAction[]) => void;
   doc: EditorDocument;
   dispatch: (action: EditorDocumentAction) => void;
   workspaceGrab: WorkspaceGrab | null;
@@ -543,6 +546,9 @@ function StockItemDragGhost({
 }
 
 export function StockPane({
+  workspaceEngine,
+  onStockDrop,
+  onTextDrop,
   doc,
   dispatch,
   workspaceGrab,
@@ -581,6 +587,9 @@ export function StockPane({
   const docRef = useRef(doc);
   docRef.current = doc;
 
+  // ポインター操作中も、最新の作品と共通ストックの保存先を参照する。
+  const dropRef = useRef({ onStockDrop, onTextDrop });
+  dropRef.current = { onStockDrop, onTextDrop };
   const dispatchRef = useRef(dispatch);
   dispatchRef.current = dispatch;
 
@@ -1058,26 +1067,26 @@ export function StockPane({
 
     const overStockPane =
       stockSurface != null &&
-      present.stockPane !== 'trash' &&
+      (present.stockPane !== 'trash') &&
       pointInRect(clientX, clientY, stockSurface.getBoundingClientRect());
 
     if (grab && overStockPane) {
+      // 全タブで同じドロップ判定・文字のグループ化を使い、保存先だけを切り替える。
+      const actions: EditorDocumentAction[] = [];
       const clips = grabClipIds(grab);
       const texts = grabTextIds(grab);
       const { x, y } = stockWorld(
         grab.pageId ? pageThumbSize : texts.length > 0 && clips.length === 0 ? textThumbSize : clipThumbSize,
       );
       if (grab.pageId && grab.fromIndex !== undefined) {
-        for (const action of moveWorkspacePageToStock(
+        actions.push(...moveWorkspacePageToStock(
           grab.pageId,
           grab.fromIndex,
           x,
           y,
           present.rasterWidth,
           present.rasterHeight,
-        )) {
-          dispatchRef.current(action);
-        }
+        ));
       } else {
         const frames = buildStripFrames(present.workspaceOrder, stripLayoutFromDoc(present)).frames;
         const clipCandidates = clips.flatMap((clipId) => {
@@ -1085,7 +1094,7 @@ export function StockPane({
           if (!clip) {
             return [];
           }
-          const size = inkEngine?.getRasterDimensions(clip.rasterId) ?? { width: 1, height: 1 };
+          const size = (workspaceEngine ?? inkEngine)?.getRasterDimensions(clip.rasterId) ?? { width: 1, height: 1 };
           return [
             {
               clipId,
@@ -1118,31 +1127,29 @@ export function StockPane({
         const gap = 80;
         let slot = 0;
         for (const clipId of clips) {
-          for (const action of moveClipToStock(
+          actions.push(...moveClipToStock(
             clipId,
             x + slot * gap,
             y,
             present.rasterWidth,
             present.rasterHeight,
             grouped.attachedByClip.get(clipId),
-          )) {
-            dispatchRef.current(action);
-          }
+          ));
           slot += 1;
         }
         for (const textId of grouped.leftoverTextIds) {
-          for (const action of moveTextToStock(
+          actions.push(...moveTextToStock(
             textId,
             x + slot * gap,
             y,
             present.rasterWidth,
             present.rasterHeight,
-          )) {
-            dispatchRef.current(action);
-          }
+          ));
           slot += 1;
         }
       }
+      if (dropRef.current.onStockDrop) dropRef.current.onStockDrop(actions);
+      else for (const action of actions) dispatchRef.current(action);
       onWorkspaceGrabEndRef.current();
       return;
     }
@@ -1301,7 +1308,7 @@ export function StockPane({
         } else {
           const text = present.pasteboardTexts.find((t) => t.id === stockDrag.textId);
           const frames = buildStripFrames(present.workspaceOrder, stripLayoutFromDoc(present)).frames;
-          for (const action of returnStockTextToWorkspace({
+          const actions = returnStockTextToWorkspace({
             textId: stockDrag.textId,
             pointerWorldX: world.x,
             pointerWorldY: world.y,
@@ -1311,9 +1318,9 @@ export function StockPane({
             rasterWidth: present.rasterWidth,
             rasterHeight: present.rasterHeight,
             fromTrash: present.stockPane === 'trash',
-          })) {
-            dispatchRef.current(action);
-          }
+          });
+          if (dropRef.current.onTextDrop) dropRef.current.onTextDrop(actions);
+          else for (const action of actions) dispatchRef.current(action);
         }
         setDraggedStockPageId(null);
         setDragPointer(null);
@@ -1358,7 +1365,7 @@ export function StockPane({
     if (grab) {
       onWorkspaceGrabEndRef.current();
     }
-  }, []);
+  }, [inkEngine, workspaceEngine]);
 
   useEffect(() => {
     if (!workspaceGrab && !draggedStockPageId) {
@@ -1561,7 +1568,7 @@ export function StockPane({
                     : undefined
                 }
                 doc={doc}
-                inkEngine={inkEngine}
+                inkEngine={workspaceGrab ? workspaceEngine ?? inkEngine : inkEngine}
                 getPageThumb={getPageThumb}
               />
             ))

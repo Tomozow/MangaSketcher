@@ -2,7 +2,7 @@ import type { ClipId, PageId, StockAttachedText, StockItem, TextId } from './typ
 import { cloneStockAttachedTexts } from './stockClipAttach';
 
 export type StockPageItem = { kind?: 'page'; pageId: PageId; x: number; y: number };
-export type StockClipItem = { kind: 'clip'; clipId: ClipId; x: number; y: number };
+export type StockClipItem = { kind: 'clip'; clipId: ClipId; attachedTexts?: StockAttachedText[]; x: number; y: number };
 export type StockTextItem = { kind: 'text'; textId: TextId; x: number; y: number };
 
 export function isStockPageItem(item: StockItem): item is StockPageItem {

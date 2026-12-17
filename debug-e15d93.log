@@ -511,3 +511,75 @@
 {"message":"tick done","hypothesisId":"B","data":{"left":2,"runId":"post-fix","elapsedMs":472},"timestamp":1789113919563,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
 {"message":"tick done","hypothesisId":"B","data":{"left":1,"runId":"post-fix","elapsedMs":471},"timestamp":1789113921065,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
 {"message":"tick done","hypothesisId":"B","data":{"left":0,"runId":"post-fix","elapsedMs":471},"timestamp":1789113922567,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"script start","hypothesisId":"E","data":{"sta":"STA","scriptRoot":"A:\\dev\\MangaSketcher\\scripts","psVersion":"5.1.26100.9444"},"timestamp":1790742860136,"sessionId":"e15d93","location":"launcher.ps1:entry"}
+{"message":"Add-Type ok","hypothesisId":"A","data":{},"timestamp":1790742860457,"sessionId":"e15d93","location":"launcher.ps1:addtype"}
+{"message":"before Refresh-RootCombo","hypothesisId":"C","data":{},"timestamp":1790742861555,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"after Refresh-RootCombo","hypothesisId":"C","data":{"count":11},"timestamp":1790742862305,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"before On-Tick","hypothesisId":"D","data":{},"timestamp":1790742862307,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"tick done","hypothesisId":"B","data":{"left":4,"runId":"post-fix","elapsedMs":526},"timestamp":1790742862835,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"after On-Tick","hypothesisId":"D","data":{},"timestamp":1790742862837,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"ShowDialog","hypothesisId":"E","data":{},"timestamp":1790742862839,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"tick done","hypothesisId":"B","data":{"left":3,"runId":"post-fix","elapsedMs":469},"timestamp":1790742864804,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"tick done","hypothesisId":"B","data":{"left":2,"runId":"post-fix","elapsedMs":473},"timestamp":1790742866302,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"script start","hypothesisId":"E","data":{"sta":"STA","scriptRoot":"A:\\dev\\MangaSketcher\\scripts","psVersion":"5.1.26100.9444"},"timestamp":1790746959094,"sessionId":"e15d93","location":"launcher.ps1:entry"}
+{"message":"Add-Type ok","hypothesisId":"A","data":{},"timestamp":1790746959379,"sessionId":"e15d93","location":"launcher.ps1:addtype"}
+{"message":"before Refresh-RootCombo","hypothesisId":"C","data":{},"timestamp":1790746959576,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"after Refresh-RootCombo","hypothesisId":"C","data":{"count":11},"timestamp":1790746959643,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"before On-Tick","hypothesisId":"D","data":{},"timestamp":1790746959645,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"tick done","hypothesisId":"B","data":{"left":4,"runId":"post-fix","elapsedMs":506},"timestamp":1790746960153,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"after On-Tick","hypothesisId":"D","data":{},"timestamp":1790746960155,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"ShowDialog","hypothesisId":"E","data":{},"timestamp":1790746960157,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"tick done","hypothesisId":"B","data":{"left":3,"runId":"post-fix","elapsedMs":469},"timestamp":1790746962128,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"tick done","hypothesisId":"B","data":{"left":2,"runId":"post-fix","elapsedMs":494},"timestamp":1790746963648,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"tick done","hypothesisId":"B","data":{"left":1,"runId":"post-fix","elapsedMs":473},"timestamp":1790746965130,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"tick done","hypothesisId":"B","data":{"left":0,"runId":"post-fix","elapsedMs":473},"timestamp":1790746966630,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"script start","hypothesisId":"E","data":{"sta":"STA","scriptRoot":"A:\\dev\\MangaSketcher\\scripts","psVersion":"5.1.26100.9444"},"timestamp":1790759685774,"sessionId":"e15d93","location":"launcher.ps1:entry"}
+{"message":"Add-Type ok","hypothesisId":"A","data":{},"timestamp":1790759686129,"sessionId":"e15d93","location":"launcher.ps1:addtype"}
+{"message":"before Refresh-RootCombo","hypothesisId":"C","data":{},"timestamp":1790759686762,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"after Refresh-RootCombo","hypothesisId":"C","data":{"count":11},"timestamp":1790759687152,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"before On-Tick","hypothesisId":"D","data":{},"timestamp":1790759687154,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"tick done","hypothesisId":"B","data":{"left":4,"runId":"post-fix","elapsedMs":515},"timestamp":1790759687692,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"after On-Tick","hypothesisId":"D","data":{},"timestamp":1790759687693,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"ShowDialog","hypothesisId":"E","data":{},"timestamp":1790759687696,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"tick done","hypothesisId":"B","data":{"left":3,"runId":"post-fix","elapsedMs":465},"timestamp":1790759689659,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"tick done","hypothesisId":"B","data":{"left":2,"runId":"post-fix","elapsedMs":470},"timestamp":1790759691158,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"tick done","hypothesisId":"B","data":{"left":1,"runId":"post-fix","elapsedMs":480},"timestamp":1790759692667,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"tick done","hypothesisId":"B","data":{"left":0,"runId":"post-fix","elapsedMs":484},"timestamp":1790759694168,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"script start","hypothesisId":"E","data":{"sta":"STA","scriptRoot":"A:\\dev\\MangaSketcher\\scripts","psVersion":"5.1.26100.9818"},"timestamp":1797474157426,"sessionId":"e15d93","location":"launcher.ps1:entry"}
+{"message":"Add-Type ok","hypothesisId":"A","data":{},"timestamp":1797474157647,"sessionId":"e15d93","location":"launcher.ps1:addtype"}
+{"message":"before Refresh-RootCombo","hypothesisId":"C","data":{},"timestamp":1797474157866,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"after Refresh-RootCombo","hypothesisId":"C","data":{"count":11},"timestamp":1797474157967,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"before On-Tick","hypothesisId":"D","data":{},"timestamp":1797474157967,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"tick done","hypothesisId":"B","data":{"left":4,"runId":"post-fix","elapsedMs":510},"timestamp":1797474158482,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"after On-Tick","hypothesisId":"D","data":{},"timestamp":1797474158483,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"ShowDialog","hypothesisId":"E","data":{},"timestamp":1797474158485,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"tick done","hypothesisId":"B","data":{"left":3,"runId":"post-fix","elapsedMs":466},"timestamp":1797474160450,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"tick done","hypothesisId":"B","data":{"left":2,"runId":"post-fix","elapsedMs":470},"timestamp":1797474161951,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"tick done","hypothesisId":"B","data":{"left":1,"runId":"post-fix","elapsedMs":476},"timestamp":1797474163471,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"tick done","hypothesisId":"B","data":{"left":0,"runId":"post-fix","elapsedMs":473},"timestamp":1797474164950,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"script start","hypothesisId":"E","data":{"sta":"STA","scriptRoot":"A:\\dev\\MangaSketcher\\scripts","psVersion":"5.1.26100.9818"},"timestamp":1797475799932,"sessionId":"e15d93","location":"launcher.ps1:entry"}
+{"message":"Add-Type ok","hypothesisId":"A","data":{},"timestamp":1797475800160,"sessionId":"e15d93","location":"launcher.ps1:addtype"}
+{"message":"already running","hypothesisId":"E","data":{"hwnd":"0"},"timestamp":1797475800167,"sessionId":"e15d93","location":"launcher.ps1:mutex"}
+{"message":"before Refresh-RootCombo","hypothesisId":"C","data":{},"timestamp":1797475800406,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"after Refresh-RootCombo","hypothesisId":"C","data":{"count":11},"timestamp":1797475800473,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"before On-Tick","hypothesisId":"D","data":{},"timestamp":1797475800473,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"tick done","hypothesisId":"B","data":{"left":4,"runId":"post-fix","elapsedMs":496},"timestamp":1797475800971,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"after On-Tick","hypothesisId":"D","data":{},"timestamp":1797475800972,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"ShowDialog","hypothesisId":"E","data":{},"timestamp":1797475800975,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"tick done","hypothesisId":"B","data":{"left":3,"runId":"post-fix","elapsedMs":473},"timestamp":1797475802951,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"tick done","hypothesisId":"B","data":{"left":2,"runId":"post-fix","elapsedMs":484},"timestamp":1797475804770,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"tick done","hypothesisId":"B","data":{"left":1,"runId":"post-fix","elapsedMs":291},"timestamp":1797475805766,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"tick done","hypothesisId":"B","data":{"left":0,"runId":"post-fix","elapsedMs":102},"timestamp":1797475807083,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"script start","hypothesisId":"E","data":{"sta":"STA","scriptRoot":"A:\\dev\\MangaSketcher\\scripts","psVersion":"5.1.26100.9818"},"timestamp":1797475837218,"sessionId":"e15d93","location":"launcher.ps1:entry"}
+{"message":"Add-Type ok","hypothesisId":"A","data":{},"timestamp":1797475837431,"sessionId":"e15d93","location":"launcher.ps1:addtype"}
+{"message":"already running","hypothesisId":"E","data":{"hwnd":"0"},"timestamp":1797475837438,"sessionId":"e15d93","location":"launcher.ps1:mutex"}
+{"message":"before Refresh-RootCombo","hypothesisId":"C","data":{},"timestamp":1797475837607,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"after Refresh-RootCombo","hypothesisId":"C","data":{"count":11},"timestamp":1797475837670,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"before On-Tick","hypothesisId":"D","data":{},"timestamp":1797475837671,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"tick done","hypothesisId":"B","data":{"left":4,"runId":"post-fix","elapsedMs":504},"timestamp":1797475838177,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"after On-Tick","hypothesisId":"D","data":{},"timestamp":1797475838178,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"ShowDialog","hypothesisId":"E","data":{},"timestamp":1797475838181,"sessionId":"e15d93","location":"launcher.ps1:init"}
+{"message":"tick done","hypothesisId":"B","data":{"left":3,"runId":"post-fix","elapsedMs":479},"timestamp":1797475840159,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"tick done","hypothesisId":"B","data":{"left":2,"runId":"post-fix","elapsedMs":483},"timestamp":1797475841670,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"tick done","hypothesisId":"B","data":{"left":1,"runId":"post-fix","elapsedMs":100},"timestamp":1797475842786,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}
+{"message":"tick done","hypothesisId":"B","data":{"left":0,"runId":"post-fix","elapsedMs":108},"timestamp":1797475844284,"sessionId":"e15d93","location":"launcher.ps1:On-Tick"}

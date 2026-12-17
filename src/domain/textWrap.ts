@@ -17,6 +17,21 @@ export function horizontalRowPitch(fontPx: number): number {
   return fontPx * TEXT_WRAP_HORIZONTAL_LINE_HEIGHT;
 }
 
+/** Half-width space is drawn as U+2002 (0.5em); every other glyph is one em cell. */
+export const HALF_WIDTH_SPACE_DISPLAY = ' ';
+
+export function glyphAdvance(glyph: string, fontPx: number): number {
+  return glyph === ' ' ? fontPx / 2 : fontPx;
+}
+
+function lineAdvance(line: string, fontPx: number): number {
+  let sum = 0;
+  for (const glyph of verticalGlyphs(line)) {
+    sum += glyphAdvance(glyph, fontPx);
+  }
+  return sum;
+}
+
 function effectiveFontPx(fontSize: number): number {
   return Math.max(1, Number.isFinite(fontSize) ? fontSize : 12);
 }
@@ -32,7 +47,7 @@ function wrapVerticalToLines(content: string, box: Rect, fontSize: number): stri
     if (glyph === '\r') {
       continue;
     }
-    const wrap = glyph === '\n' || y + fontPx > box.y + box.height + TEXT_WRAP_EPSILON;
+    const wrap = glyph === '\n' || y + glyphAdvance(glyph, fontPx) > box.y + box.height + TEXT_WRAP_EPSILON;
     if (wrap) {
       colX -= colW;
       y = box.y;
@@ -46,7 +61,7 @@ function wrapVerticalToLines(content: string, box: Rect, fontSize: number): stri
       break;
     }
     lines[lines.length - 1] += glyph;
-    y += fontPx;
+    y += glyphAdvance(glyph, fontPx);
   }
 
   return lines;
@@ -63,7 +78,7 @@ function wrapHorizontalToLines(content: string, box: Rect, fontSize: number): st
     if (glyph === '\r') {
       continue;
     }
-    const wrap = glyph === '\n' || x + fontPx > box.x + box.width + TEXT_WRAP_EPSILON;
+    const wrap = glyph === '\n' || x + glyphAdvance(glyph, fontPx) > box.x + box.width + TEXT_WRAP_EPSILON;
     if (wrap) {
       y += rowH;
       x = box.x;
@@ -77,7 +92,7 @@ function wrapHorizontalToLines(content: string, box: Rect, fontSize: number): st
       break;
     }
     lines[lines.length - 1] += glyph;
-    x += fontPx;
+    x += glyphAdvance(glyph, fontPx);
   }
 
   return lines;
@@ -132,7 +147,7 @@ export function verticalCaretCell(
       utf += glyph.length;
       continue;
     }
-    const wrap = glyph === '\n' || y + fontPx > box.y + box.height + TEXT_WRAP_EPSILON;
+    const wrap = glyph === '\n' || y + glyphAdvance(glyph, fontPx) > box.y + box.height + TEXT_WRAP_EPSILON;
     if (wrap) {
       colX -= colW;
       y = box.y;
@@ -147,8 +162,8 @@ export function verticalCaretCell(
       return { column: Math.max(0, column - 1), row };
     }
     utf += glyph.length;
-    y += fontPx;
-    row += 1;
+    y += glyphAdvance(glyph, fontPx);
+    row += glyphAdvance(glyph, fontPx) / fontPx;
   }
   return { column, row };
 }
@@ -181,7 +196,7 @@ export function horizontalCaretCell(
       utf += glyph.length;
       continue;
     }
-    const wrap = glyph === '\n' || x + fontPx > box.x + box.width + TEXT_WRAP_EPSILON;
+    const wrap = glyph === '\n' || x + glyphAdvance(glyph, fontPx) > box.x + box.width + TEXT_WRAP_EPSILON;
     if (wrap) {
       y += rowH;
       x = box.x;
@@ -196,8 +211,8 @@ export function horizontalCaretCell(
       return { column, row: Math.max(0, row - 1) };
     }
     utf += glyph.length;
-    x += fontPx;
-    column += 1;
+    x += glyphAdvance(glyph, fontPx);
+    column += glyphAdvance(glyph, fontPx) / fontPx;
   }
   return { column, row };
 }
@@ -241,10 +256,10 @@ export function verticalTextContentSize(
     'vertical',
   );
   const columns = Math.max(1, lines.length);
-  const maxGlyphs = Math.max(1, ...lines.map((line) => [...line].length));
+  const maxAdvance = Math.max(fontPx, ...lines.map((line) => lineAdvance(line, fontPx)));
   return {
     width: Math.ceil(columns * colW),
-    height: Math.ceil(maxGlyphs * fontPx),
+    height: Math.ceil(maxAdvance),
   };
 }
 
@@ -261,9 +276,9 @@ export function horizontalTextContentSize(
     'horizontal',
   );
   const rows = Math.max(1, lines.length);
-  const maxGlyphs = Math.max(1, ...lines.map((line) => [...line].length));
+  const maxAdvance = Math.max(fontPx, ...lines.map((line) => lineAdvance(line, fontPx)));
   return {
-    width: Math.ceil(maxGlyphs * fontPx),
+    width: Math.ceil(maxAdvance),
     height: Math.ceil(rows * rowH),
   };
 }

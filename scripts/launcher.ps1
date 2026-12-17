@@ -479,7 +479,7 @@ function Start-PublishOut {
     return
   }
   $r = [System.Windows.Forms.MessageBox]::Show(
-    "既存の out を publish\ にコピーし、MangaSketcher.lnk を作ります。`nLAN 配信中なら一度止めます。続けますか?",
+    "既存の out を publish\ の ZIP に入れ、MangaSketcher.exe を作ります。`nLAN 配信中なら一度止めます。続けますか?",
     'MangaSketcher',
     [System.Windows.Forms.MessageBoxButtons]::YesNo,
     [System.Windows.Forms.MessageBoxIcon]::Question
@@ -640,7 +640,7 @@ $tips.SetToolTip($btnLan, 'すでに書き出した out を iPad 向け HTTPS（
 $tips.SetToolTip($btnChrome, 'すでに書き出した out を PC（:3001）で開き、同時に iPad 向け HTTPS（:3443）も出します。ビルドしません。')
 $tips.SetToolTip($btnBuild, 'out を作り直し、成功したら iPad 向け HTTPS を起動します。ホーム画面 / オフライン用にコードを取り込むとき。')
 $tips.SetToolTip($btnStopStatic, '静的ホスト（:3001 / :3002 / :3443）を止めます。')
-$tips.SetToolTip($btnPublish, '既存の out を publish\ にコピーし、MangaSketcher.lnk を作ります。静的ビルドはしません。')
+$tips.SetToolTip($btnPublish, '既存の out を publish\ の ZIP に入れ、MangaSketcher.exe を作ります。静的ビルドはしません。')
 $top.Controls.AddRange(@($btnDev, $btnStopDev, $btnLan, $btnChrome, $btnBuild, $btnStopStatic, $btnPublish))
 
 $y = 74

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createSharedStockCommit } from './SharedStock';
 import { publicUrl } from '@/src/web/publicUrl';
 import { reduceEditorDocument, type EditorDocumentAction } from '@/src/domain/editorReducer';
 import {
@@ -23,6 +24,7 @@ import { randomId } from '@/src/storage/randomId';
 import {
   isViewOnlyHistoryAction,
   pushEditorHistory,
+  recordSharedDeposit,
   redoEditorHistory,
   trimEditorHistoryDepth,
   undoEditorHistory,
@@ -961,6 +963,7 @@ export function useEditorController(projectId: string): EditorController {
       setHistory(editorHistoryFromBoot({ ...boot, document: restored }));
 
       autosaveRef.current = new AutosaveManager({
+        onCommitted: createSharedStockCommit(),
         getEncodedPng: () => {
           const merged = new Map(encodedPngRef.current);
           const engine = inkApiRef.current?.engine;
@@ -1130,7 +1133,10 @@ export function useEditorController(projectId: string): EditorController {
           return prev;
         }
         const inkForHistory = viewOnly ? new Map<string, InkUndoPixels>() : (pendingInkUndo ?? new Map());
-        const nextHistory = pushEditorHistory(prev, nextPresent, inkForHistory, viewOnly, historyDepthRef.current);
+        const pushed = pushEditorHistory(prev, nextPresent, inkForHistory, viewOnly, historyDepthRef.current);
+        const nextHistory = action.type === 'exportStock'
+          ? recordSharedDeposit(pushed, action.entries.map(entry => entry.id))
+          : pushed;
         persist(
           nextHistory,
           viewOnly,

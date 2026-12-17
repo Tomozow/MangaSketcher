@@ -23,6 +23,7 @@ import { styles } from './editorStyles';
 import { CompactSidebar } from './CompactSidebar';
 import { WorkspaceNav } from './WorkspaceNav';
 import { PdfPanePlaceholder } from './PdfPanePlaceholder';
+import { useSharedStock } from './SharedStock';
 import { StockPane, STOCK_TRASH_DROP_ATTR } from './StockPane';
 import { reduceWorkspaceGrab, type WorkspaceGrab } from './workspaceGrab';
 import { PageInkOverlay } from './PageInkOverlay';
@@ -163,8 +164,13 @@ export function EditorLayout({
   const [appSettings, updateAppSettings] = useAppSettings();
   const [workspaceGrab, setWorkspaceGrab] = useState<WorkspaceGrab | null>(null);
   const suppressTrashToggleRef = useRef(false);
+  const [shared, setShared] = useState(false);
   const [stockOpen, setStockOpen] = useState(false);
   const [stockEdgeReveal, setStockEdgeReveal] = useState(false);
+  const stockVisible = stockOpen || stockEdgeReveal;
+  const common = useSharedStock(shared && stockVisible, doc, inkEngine, dispatch);
+  // 旧作品の自由配置座標は維持し、表示とヒット判定だけを整列に統一する。
+  const paneDoc: EditorDocument = shared ? common.view : { ...doc, stockLayout: 'grid' };
   const stockEdgeRevealRef = useRef(false);
   const stockEdgeHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   stockEdgeRevealRef.current = stockEdgeReveal;
@@ -201,23 +207,31 @@ export function EditorLayout({
         return;
       }
       const { x, y } = nextFreeStockPagePosition(doc.stock);
-      for (const action of moveWorkspacePageToStock(
+      const actions = moveWorkspacePageToStock(
         pageId,
         fromIndex,
         x,
         y,
         doc.rasterWidth,
         doc.rasterHeight,
-      )) {
+      );
+      if (shared) {
+        void common.add(actions);
+        setPageDelete(null);
+        setStockOpen(true);
+        return;
+      }
+      for (const action of actions) {
         dispatch(action);
       }
       if (doc.stockPane === 'trash') {
         dispatch({ type: 'setUiLayout', stockPane: 'stock' });
       }
+      setShared(false);
       setStockOpen(true);
       setPageDelete(null);
     },
-    [dispatch, doc.rasterHeight, doc.rasterWidth, doc.stock, doc.stockPane, doc.workspaceOrder],
+    [dispatch, shared, common.add, doc.rasterHeight, doc.rasterWidth, doc.stock, doc.stockPane, doc.workspaceOrder],
   );
 
   const clearPageInkNow = useCallback(
@@ -343,16 +357,15 @@ export function EditorLayout({
     [onTextDraftChange],
   );
 
-  const stockVisible = stockOpen || stockEdgeReveal;
   const pdfVisible = doc.pdfViewerVisible;
   const stockFitItems =
-    doc.stockPane === 'trash'
+    paneDoc.stockPane === 'trash'
       ? [
           ...doc.trash.map((pageId) => ({ pageId, x: 0, y: 0 })),
           ...(doc.trashClips ?? []).map((clipId) => ({ kind: 'clip' as const, clipId, x: 0, y: 0 })),
           ...(doc.trashTexts ?? []).map((textId) => ({ kind: 'text' as const, textId, x: 0, y: 0 })),
         ]
-      : doc.stock;
+      : paneDoc.stock;
   const stockFitUnits = Math.max(STOCK_GRID_MIN_FIT_PAGE_UNITS, stockGridFitPageUnits(stockFitItems));
   const bodyRef = useRef<HTMLDivElement>(null);
   const saveFailures = autosaveStatus.saveFailures ?? 0;
@@ -372,7 +385,7 @@ export function EditorLayout({
   const pdfResizeStartRef = useRef({ w: 0.32, h: 1 });
 
   const stockFreeSize =
-    stockVisible && doc.stockPane !== 'trash' && doc.stockLayout === 'free';
+    stockVisible && paneDoc.stockPane !== 'trash' && paneDoc.stockLayout === 'free';
   const stockHeightEdge = appSettings.swapTopbarAndStock ? 's' : 'n';
   const pdfWidthAnchor = appSettings.chromeFlip ? 'left' : 'right';
 
@@ -496,7 +509,7 @@ export function EditorLayout({
       data-ms-stock={stockVisible ? 'open' : 'closed'}
       data-ms-chrome-flip={appSettings.chromeFlip ? '1' : '0'}
       data-ms-stock-top={appSettings.swapTopbarAndStock ? '1' : '0'}
-      data-ms-stock-fit={stockVisible && (doc.stockPane === 'trash' || doc.stockLayout === 'grid') ? '1' : '0'}
+      data-ms-stock-fit={stockVisible ? '1' : '0'}
       data-ms-stock-free-size={stockFreeSize ? '1' : '0'}
       style={{
         ['--ms-background' as string]: colors.background,
@@ -746,50 +759,49 @@ export function EditorLayout({
           ) : null}
           <aside className={styles.stockSheet} aria-label="ストック">
             <StockPane
-            doc={doc}
-            dispatch={dispatch}
-            workspaceGrab={workspaceGrab}
-            onWorkspaceGrabEnd={() => setWorkspaceGrab(null)}
-            onDroppedToTrash={() => {
-              suppressTrashToggleRef.current = true;
-            }}
-            getPageThumb={getPageThumb}
-            inkEngine={inkEngine}
-            deletePageId={pageDelete?.source === 'stock' ? pageDelete.pageId : null}
-            onShowPageDelete={(pageId) => {
-              if (!pageId) {
+              key={shared ? 'shared' : doc.stockPane}
+              onStockDrop={shared ? common.add : undefined}
+              onTextDrop={shared ? common.transfer : undefined}
+              doc={paneDoc}
+              dispatch={shared ? (action) => {
+                if (action.type === 'setUiLayout' && action.stockPane === 'trash') setShared(false);
+                common.route(action);
+              } : dispatch}
+              workspaceGrab={workspaceGrab}
+              onWorkspaceGrabEnd={() => setWorkspaceGrab(null)}
+              onDroppedToTrash={() => {
+                suppressTrashToggleRef.current = true;
+              }}
+              getPageThumb={shared && !workspaceGrab ? (id) => common.preview.getThumb(paneDoc.pages[id].rasterId) : getPageThumb}
+              workspaceEngine={inkEngine}
+              inkEngine={shared ? common.preview : inkEngine}
+              deletePageId={pageDelete?.source === 'stock' ? pageDelete.pageId : null}
+              onShowPageDelete={(pageId) => {
+                if (!pageId) {
+                  setPageDelete(null);
+                  return;
+                }
+                setPageDelete({ pageId, source: 'stock' });
+              }}
+              onDeletePage={(pageId) => {
+                if (!shared) return confirmPageDelete(pageId, 'stock');
+                common.route({ type: 'deleteStockPage', pageId });
                 setPageDelete(null);
-                return;
-              }
-              setPageDelete({ pageId, source: 'stock' });
-            }}
-            onDeletePage={(pageId) => confirmPageDelete(pageId, 'stock')}
-          />
+              }}
+            />
+          {shared && common.error && <div role="alert" style={{position:'relative', background:'Canvas', color:'CanvasText'}}>{common.error}</div>}
           </aside>
           <div className={styles.stockDrawerHead}>
             <div className={styles.stockSeg} role="group" aria-label="ストック表示">
-              {doc.stockPane !== 'trash' ? (
-                <>
-                  <button
-                    type="button"
-                    className={`${styles.stockSegButton} ${doc.stockLayout === 'grid' ? styles.chromeIconPressed : ''}`}
-                    aria-pressed={doc.stockLayout === 'grid'}
-                    aria-label="ストックを整列"
-                    onClick={() => dispatch({ type: 'setUiLayout', stockLayout: 'grid' })}
-                  >
-                    整列
-                  </button>
-                  <button
-                    type="button"
-                    className={`${styles.stockSegButton} ${doc.stockLayout === 'free' ? styles.chromeIconPressed : ''}`}
-                    aria-pressed={doc.stockLayout === 'free'}
-                    aria-label="ストックを自由配置"
-                    onClick={() => dispatch({ type: 'setUiLayout', stockLayout: 'free' })}
-                  >
-                    自由
-                  </button>
-                </>
-              ) : (
+              <button type="button" className={styles.stockSegButton}
+                aria-pressed={!shared && doc.stockPane === 'stock'}
+                onClick={() => {
+                  setShared(false);
+                  dispatch({ type: 'setUiLayout', stockPane: 'stock' });
+                }}>整列</button>
+              <button type="button" className={styles.stockSegButton} aria-pressed={shared}
+                onClick={() => setShared(true)}>共通</button>
+              {paneDoc.stockPane === 'trash' && (
                 <button
                   type="button"
                   className={`${styles.stockSegButton} ${styles.stockSegButtonDanger}`}
@@ -806,8 +818,8 @@ export function EditorLayout({
               )}
               <button
                 type="button"
-                className={`${styles.stockSegButton} ${doc.stockPane === 'trash' ? styles.chromeIconPressed : ''}`}
-                aria-pressed={doc.stockPane === 'trash'}
+                className={`${styles.stockSegButton} ${paneDoc.stockPane === 'trash' ? styles.chromeIconPressed : ''}`}
+                aria-pressed={paneDoc.stockPane === 'trash'}
                 aria-label="ゴミ箱"
                 {...{ [STOCK_TRASH_DROP_ATTR]: '' }}
                 onClick={() => {
@@ -815,9 +827,10 @@ export function EditorLayout({
                     suppressTrashToggleRef.current = false;
                     return;
                   }
+                  setShared(false);
                   dispatch({
                     type: 'setUiLayout',
-                    stockPane: doc.stockPane === 'trash' ? 'stock' : 'trash',
+                    stockPane: paneDoc.stockPane === 'trash' ? 'stock' : 'trash',
                   });
                 }}
               >

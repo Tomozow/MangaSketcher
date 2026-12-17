@@ -33,7 +33,7 @@ import type {
   ToolProperties,
   WritingMode,
 } from './types';
-import { isSelectionTool, writingModeOf } from './types';
+import { isSelectionTool, sharedStockMoves, writingModeOf } from './types';
 
 const VIEW_ONLY = new Set<string>([
   'selectPage',
@@ -88,7 +88,30 @@ function isViewOnlyEditorAction(action: EditorDocumentAction): action is ViewOnl
   return VIEW_ONLY.has(action.type);
 }
 
+// 共通ストックの取り込みは付属文字も含めて一度で取り消す。
+export type SharedMaterial =
+  | { kind: 'text'; text: PasteboardText }
+  | { kind: 'page'; page: EditorDocument['pages'][string] }
+  | { kind: 'clip'; clip: EditorDocument['pasteboardClips'][number]; texts: PasteboardText[]; offsets: StockAttachedText[] };
+
+// 一覧用の一時文書と実際の取り込みで、文字と画像の登録方法を揃える。
+export function appendStockMaterial(doc: EditorDocument, material: SharedMaterial, x = 0, y = 0) {
+  if (material.kind === 'page') {
+    doc.pages[material.page.id] = material.page;
+    doc.stock.push({ pageId: material.page.id, x, y });
+  } else if (material.kind === 'text') {
+    doc.pasteboardTexts.push(material.text);
+    doc.stock.push({ kind: 'text', textId: material.text.id, x, y });
+  } else {
+    doc.pasteboardClips.push(material.clip);
+    doc.pasteboardTexts.push(...material.texts);
+    doc.stock.push({ kind: 'clip', clipId: material.clip.id, attachedTexts: material.offsets, x, y });
+  }
+}
+
 export type EditorDocumentAction =
+  | { type: 'exportStock'; entries: { id: string; material: SharedMaterial }[] }
+  | { type: 'importStock'; sourceId?: string; material: SharedMaterial; x: number; y: number; placement?: EditorDocumentAction[] }
   | { type: 'selectPage'; pageId: PageId }
   | { type: 'focusWorkspacePage'; pageId: PageId }
   | { type: 'appendPage' }
@@ -348,6 +371,7 @@ function ensureAttachedTextsOnPasteboard(doc: EditorDocument, attached: readonly
       box: converted.box,
       fontSize: converted.fontSize,
       color: taken.color,
+      writingMode: taken.writingMode,
     });
   }
 }
@@ -497,6 +521,7 @@ function addTextToTrash(doc: EditorDocument, textId: TextId): void {
       box: converted.box,
       fontSize: converted.fontSize,
       color: taken.color,
+      writingMode: taken.writingMode,
     });
   }
   doc.stock = doc.stock.filter((item) => !(isStockTextItem(item) && item.textId === textId));
@@ -536,6 +561,36 @@ export function reduceEditorDocument(
   const a = action as StatefulEditorAction;
 
   switch (a.type) {
+    case 'exportStock': {
+      // 共通側への保存が確定した素材だけを、ゴミ箱を経由せず作品から外す。
+      const clips: ClipId[] = [];
+      const texts: TextId[] = [];
+      for (const { material } of a.entries) {
+        if (material.kind === 'page') {
+          const pageId = material.page.id;
+          removePageFromWorkspace(doc, pageId);
+          texts.push(...material.page.texts.map(text => text.id));
+          delete doc.pages[pageId];
+        } else if (material.kind === 'clip') {
+          clips.push(material.clip.id);
+          texts.push(...material.texts.map(text => text.id));
+        } else {
+          texts.push(material.text.id);
+        }
+      }
+      removeClipsById(doc, clips);
+      removeTextsById(doc, texts);
+      return doc;
+    }
+    case 'importStock': {
+      const { material, x, y } = a;
+      appendStockMaterial(doc, material, x, y);
+      if (a.sourceId) {
+        doc[sharedStockMoves] = new Set(doc[sharedStockMoves]).add(a.sourceId);
+      }
+      // 取り込みと配置を一つの履歴にし、取り消し時に通常ストックへ残さない。
+      return (a.placement ?? []).reduce((state, step) => reduceEditorDocument(state, step, ids), doc);
+    }
     case 'appendPage': {
       const page = newPageMeta(doc, ids);
       doc.pages[page.id] = page;
@@ -742,6 +797,7 @@ export function reduceEditorDocument(
           box: converted.box,
           fontSize: converted.fontSize,
           color: taken.color,
+          writingMode: taken.writingMode,
         });
       }
       doc.stock.push({ kind: 'text', textId: a.textId, x: a.x, y: a.y });

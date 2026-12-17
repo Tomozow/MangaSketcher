@@ -10,6 +10,7 @@ import {
   fitTextBoxToContent,
   layoutVisibleTextBox,
   verticalTextContentSize,
+  glyphAdvance,
   wrapPageTextToLines,
   verticalCaretCell,
   horizontalCaretCell,
@@ -79,7 +80,7 @@ function callsFromLines(lines: string[], box: Rect, fontSize: number): Call[] {
       } else {
         out.push({ glyph: drawn, x: gx, y });
       }
-      y += fontPx;
+      y += glyphAdvance(glyph, fontPx);
     }
   }
   return out;
@@ -317,5 +318,12 @@ describe('horizontal wrap', () => {
     expect(horizontalCaretCell('あいうえ', 0, rowBox, 36)).toEqual({ column: 0, row: 0 });
     expect(horizontalCaretCell('あいうえ', 3, rowBox, 36)).toEqual({ column: 3, row: 0 });
     expect(horizontalCaretCell('あいうえ', 4, rowBox, 36)).toEqual({ column: 1, row: 1 });
+  });
+
+  test('half-width space advances half a cell for caret and wrap', () => {
+    const box: Rect = { x: 0, y: 0, width: 200, height: 200 };
+    expect(horizontalCaretCell('あ い', 2, box, 20)).toEqual({ column: 1.5, row: 0 });
+    expect(verticalCaretCell('あ い', 3, box, 20)).toEqual({ column: 0, row: 2.5 });
+    expect(wrapPageTextToLines('    あ', { x: 0, y: 0, width: 40, height: 100 }, 20, 'horizontal')).toEqual(['    ', 'あ']);
   });
 });

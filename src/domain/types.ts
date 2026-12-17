@@ -262,7 +262,11 @@ export type DocumentState = {
 };
 
 /** Production React state / IDB JSON — no Uint8ClampedArray. */
+// 編集履歴だけで共有する移動元ID。SymbolキーはIndexedDB・JSONの作品データに書き出されない。
+export const sharedStockMoves = Symbol('sharedStockMoves');
+
 export type EditorDocument = {
+  [sharedStockMoves]?: ReadonlySet<string>;
   projectId: ProjectId;
   name: string;
   /**
