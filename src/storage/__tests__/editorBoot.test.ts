@@ -1,3 +1,4 @@
+import { describe, expect, test } from 'vitest';
 import { loadEditorBoot, editorHistoryFromBoot } from '../editorBoot';
 import { undoEditorHistory } from '../history';
 import { createProject, writeProjectPdf } from '../projectStore';

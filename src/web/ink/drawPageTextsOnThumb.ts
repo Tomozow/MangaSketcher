@@ -32,8 +32,8 @@ type ThumbTextContext = {
   translate(x: number, y: number): void;
   rotate(angle: number): void;
   font: string;
-  fillStyle: string;
-  strokeStyle?: string;
+  fillStyle: CanvasFillStrokeStyles['fillStyle'];
+  strokeStyle?: CanvasFillStrokeStyles['strokeStyle'];
   lineWidth?: number;
   lineJoin?: CanvasLineJoin;
   miterLimit?: number;

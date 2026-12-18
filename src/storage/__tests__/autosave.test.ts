@@ -1,3 +1,4 @@
+import { describe, expect, test, vi } from 'vitest';
 import { AutosaveManager } from '../autosave';
 import { MemoryStorageDatabase } from '../testUtils/memoryDb';
 import type { EditorDocument } from '../types';

@@ -115,6 +115,7 @@ export function resizeTextBox<T extends { box: Rect; fontSize: number }>(
   item: T,
   nextBox: Rect,
 ): T {
+  if (![nextBox.x, nextBox.y, nextBox.width, nextBox.height].every(Number.isFinite)) return item;
   const oldW = Math.max(1, item.box.width);
   const oldH = Math.max(1, item.box.height);
   const scale = Math.max(0.1, Math.max(nextBox.width / oldW, nextBox.height / oldH));
@@ -148,6 +149,7 @@ export function applyFontSizeToText<T extends { box: Rect; fontSize: number }>(
   item: T,
   fontSize: number,
 ): T {
+  if (!Number.isFinite(fontSize)) return item;
   const next = Math.max(1, fontSize);
   const scale = next / Math.max(1, item.fontSize);
   return {

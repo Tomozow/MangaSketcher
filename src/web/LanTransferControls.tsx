@@ -11,7 +11,6 @@ import { ProjectPackError } from '@/src/storage/projectPack';
 import { prepareImportedProjectOffThread } from '@/src/web/projectImport/prepareImportedProjectOffThread';
 import {
   getLanPackZip,
-  logLanPack,
   mintLanPackCode,
   probeLanPackHub,
   putLanPackZip,
@@ -160,7 +159,6 @@ export const LanTransferControls = forwardRef<LanTransferControlsHandle, Props>(
       const ok = await probeLanPackHub(hubBase);
       if (!ok) {
         setError(downMessage());
-        logLanPack('health-fail', { hubBase, origin: window.location.origin });
         return null;
       }
       setError(null);
@@ -183,7 +181,6 @@ export const LanTransferControls = forwardRef<LanTransferControlsHandle, Props>(
               ),
           });
           await onImported();
-          logLanPack('imported', { origin: window.location.origin });
         } catch (err) {
           setError(
             err instanceof ProjectPackError || err instanceof Error
@@ -233,7 +230,7 @@ export const LanTransferControls = forwardRef<LanTransferControlsHandle, Props>(
       const loop = async () => {
         let code: string | null = null;
         while (!stopped) {
-          if (document.visibilityState === 'hidden') {
+          if (document.hidden) {
             dropRecvCode(code);
             recvCodeRef.current = null;
             setRecvCode(null);
@@ -267,10 +264,9 @@ export const LanTransferControls = forwardRef<LanTransferControlsHandle, Props>(
               code = minted.code;
               recvCodeRef.current = code;
               setRecvCode(code);
-              logLanPack('mint', { codeLen: code.length, origin: window.location.origin });
             }
             while (!stopped) {
-              if (document.visibilityState === 'hidden') {
+              if (document.hidden) {
                 break;
               }
               const got = await getLanPackZip(hubBase, code, abort.signal);
@@ -295,12 +291,11 @@ export const LanTransferControls = forwardRef<LanTransferControlsHandle, Props>(
               }
               await sleep(1500);
             }
-          } catch (err) {
+          } catch {
             if (abort.signal.aborted || stopped) {
               dropRecvCode(code);
               return;
             }
-            logLanPack('recv-loop', { name: err instanceof Error ? err.name : 'x' });
             dropRecvCode(code);
             recvCodeRef.current = null;
             setRecvCode(null);
@@ -370,7 +365,6 @@ export const LanTransferControls = forwardRef<LanTransferControlsHandle, Props>(
         if (abort.signal.aborted) {
           return;
         }
-        logLanPack('put', { bytes: file.size, origin: window.location.origin });
         const statusCode = await putLanPackZip(hubBase, codeInput, file, abort.signal, sendProjectName ?? '');
         if (abort.signal.aborted) {
           return;

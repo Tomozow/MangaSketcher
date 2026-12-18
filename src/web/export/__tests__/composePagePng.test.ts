@@ -4,14 +4,14 @@ import { pageTextCanvasFont } from '../../pageTextFont';
 import { canvasToPngBlob, paintExportPageLayers, type ExportComposeContext } from '../composePagePng';
 import { WorkspaceExportError } from '../errors';
 
-type Fill = { x: number; y: number; w: number; h: number; fillStyle: string };
+type Fill = { x: number; y: number; w: number; h: number; fillStyle: ExportComposeContext['fillStyle'] };
 type Draw = { src: unknown; x: number; y: number; w: number; h: number };
 type Text = {
   text: string;
   x: number;
   y: number;
   font: string;
-  fillStyle: string;
+  fillStyle: ExportComposeContext['fillStyle'];
   textAlign: CanvasTextAlign;
   textBaseline: CanvasTextBaseline;
 };

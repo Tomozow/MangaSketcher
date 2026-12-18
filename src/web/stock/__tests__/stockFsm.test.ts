@@ -222,3 +222,12 @@ describe('stock FSM page delete', () => {
     expect((move.effects[0] as { type: 'pinchBy'; scaleBy: number }).scaleBy).toBeGreaterThan(1);
   });
 });
+
+test.each(['thumb', 'empty'] as const)('06E 長押し後の移動と取消、遅延upで開始は一度だけ %s', kind => {
+  const store = createStockGestureStore();
+  const hit = kind === 'thumb' ? { kind, pageId: 'p1' } : { kind };
+  const effects = (['down', 'move', 'move', 'cancel', 'up'] as const).flatMap((phase, i) =>
+    finger(store, phase, { hit, now: i * 700, x: i * 25 }).effects);
+  expect(effects.filter(e => e.type === 'dragPage')).toHaveLength(kind === 'thumb' ? 1 : 0);
+  expect(effects.some(e => e.type === 'showPageDelete')).toBe(false);
+});

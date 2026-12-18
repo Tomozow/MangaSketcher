@@ -1,3 +1,4 @@
+import { reorder } from './reorder';
 import { cloneEditorDocument, newPageMeta, type IdFactory } from './document';
 import { layoutWorkspace } from './layout';
 import { pageTextToPasteboard, wrapExtractedText, workspaceFontSizeFromTool } from './pdfExtractPack';
@@ -18,7 +19,7 @@ import {
 } from './stripGeometry';
 import { clampPdfPage, clampPdfZoom, keepPdfViewOnReload, pdfViewAfterLoad } from './pdfView';
 import { cloneStockAttachedTexts, restoreAttachedTextBoxes } from './stockClipAttach';
-import { findStockClip, findStockPage, findStockText, isStockClipItem, isStockPageItem, isStockTextItem, stockedTextIds } from './stockItems';
+import { findStockClip, findStockPage, findStockText, isStockClipItem, isStockPageItem, isStockTextItem, stockedClipIds, stockedTextIds } from './stockItems';
 import type {
   ClipId,
   EditorDocument,
@@ -570,6 +571,9 @@ export function reduceEditorDocument(
           const pageId = material.page.id;
           removePageFromWorkspace(doc, pageId);
           texts.push(...material.page.texts.map(text => text.id));
+          // 移出後は元の格納先にも参照を残さない。
+          doc.stock = doc.stock.filter(item => !isStockPageItem(item) || item.pageId !== pageId);
+          doc.trash = doc.trash.filter(id => id !== pageId);
           delete doc.pages[pageId];
         } else if (material.kind === 'clip') {
           clips.push(material.clip.id);
@@ -661,41 +665,12 @@ export function reduceEditorDocument(
       removeTextsById(doc, textIds);
       return doc;
     }
-    case 'reorderWorkspace': {
-      const { fromIndex, toIndex } = a;
-      if (
-        fromIndex < 0 ||
-        toIndex < 0 ||
-        fromIndex >= doc.workspaceOrder.length ||
-        toIndex >= doc.workspaceOrder.length
-      ) {
-        return doc;
-      }
-      const next = [...doc.workspaceOrder];
-      const [moved] = next.splice(fromIndex, 1);
-      next.splice(toIndex, 0, moved);
-      doc.workspaceOrder = next;
+    case 'reorderWorkspace':
+      doc.workspaceOrder = reorder(doc.workspaceOrder, a.fromIndex, a.toIndex);
       return doc;
-    }
-    case 'reorderStock': {
-      const { fromIndex, toIndex } = a;
-      if (
-        fromIndex < 0 ||
-        toIndex < 0 ||
-        fromIndex >= doc.stock.length ||
-        toIndex >= doc.stock.length
-      ) {
-        return doc;
-      }
-      const next = [...doc.stock];
-      const [moved] = next.splice(fromIndex, 1);
-      if (!moved) {
-        return doc;
-      }
-      next.splice(toIndex, 0, moved);
-      doc.stock = next;
+    case 'reorderStock':
+      doc.stock = reorder(doc.stock, a.fromIndex, a.toIndex);
       return doc;
-    }
     case 'swapStockPositions': {
       const { fromIndex, toIndex } = a;
       const left = doc.stock[fromIndex];
@@ -962,7 +937,7 @@ export function reduceEditorDocument(
       return doc;
     }
     case 'commitClipMerge': {
-      const hidden = new Set(doc.trashClips ?? []);
+      const hidden = new Set([...(doc.trashClips ?? []), ...stockedClipIds(doc.stock)]);
       const sources = [...new Set(a.sourceClipIds)].filter(
         (id) => doc.pasteboardClips.some((clip) => clip.id === id) && !hidden.has(id),
       );
@@ -1157,9 +1132,9 @@ export function reduceEditorDocument(
         if (!taken || !home) {
           continue;
         }
-        taken.box = nextBox;
-        taken.fontSize = nextFontSize;
-        if (!putEditorText(doc, taken, textMove.attachment!)) {
+        // 移動失敗時に元の座標と文字サイズで戻せるよう、コピーだけを変更する。
+        const moved = { ...taken, box: nextBox, fontSize: nextFontSize };
+        if (!putEditorText(doc, moved, textMove.attachment!)) {
           putEditorText(doc, taken, home);
         }
       }
@@ -1245,6 +1220,8 @@ export function reduceEditorDocument(
       return doc;
     }
     case 'attachTextToPage': {
+      // 台紙配列には格納中の非表示文字も含まれる。
+      if (stockedTextIds(doc.stock).has(a.textId) || doc.trashTexts.includes(a.textId)) return doc;
       const pbIndex = doc.pasteboardTexts.findIndex((t) => t.id === a.textId);
       if (pbIndex === -1) {
         return doc;

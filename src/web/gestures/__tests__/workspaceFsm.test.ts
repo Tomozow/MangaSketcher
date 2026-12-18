@@ -1,3 +1,5 @@
+import { createEditorDocument, sequentialIds } from '../../../domain/document';
+import { reduceEditorDocument } from '../../../domain/editorReducer';
 import { describe, expect, test, vi } from 'vitest';
 import { LONG_PRESS_MS, canGrabPage } from '../../../domain/workspaceGestures';
 import { buildStripFrames, pageLocalFromWorld } from '../../../domain/stripGeometry';
@@ -1719,7 +1721,7 @@ describe('Web workspace FSM', () => {
 
     test('scissors + scissorsLasso starts lasso without ctrl', () => {
       const store = createWorkspaceGestureStore();
-      const down = pencil(store, 'down', { tool: 'scissors', scissorsLasso: true, worldX: 10, worldY: 10 });
+      pencil(store, 'down', { tool: 'scissors', scissorsLasso: true, worldX: 10, worldY: 10 });
       expect(getWorkspaceSession(store, 10)?.mode).toBe('lasso');
     });
   });
@@ -1834,4 +1836,23 @@ describe('Web workspace FSM', () => {
       expect(zoomOutBatch.view?.zoom).toBeLessThan(zoomInBatch.view?.zoom ?? 1);
     });
   });
+});
+
+test('03E 描画後に消しゴム径を変更し、ページ外cancel後は新しい始点だけを送る', () => {
+  const store = createWorkspaceGestureStore();
+  const ids = sequentialIds('ink');
+  const doc = createEditorDocument({ projectId: 'ink', name: '原稿', pageCount: 1, ids });
+  pencil(store, 'down');
+  pencil(store, 'move', { hit: { ...pageHit, localX: 15, localY: 15 } });
+  expect(pencil(store, 'up').effects[0].type).toBe('commitPenOverlay');
+  const erase = reduceEditorDocument(doc, { type: 'setTool', tool: 'eraser' }, ids);
+  const resized = reduceEditorDocument(erase, { type: 'setToolProperties', patch: { eraserSize: 47 } }, ids);
+  expect(resized.tools.eraserSize).toBe(47);
+  expect(pencil(store, 'down', { tool: resized.tool }).effects[1].type).toBe('beginEraseDirect');
+  pencil(store, 'move', { tool: 'eraser', hit: { ...pageHit, localX: 30, localY: 30 } });
+  const cancel = pencil(store, 'cancel', { tool: 'eraser', hit: { kind: 'empty' }, x: -100 });
+  expect(cancel.effects).toEqual([{ type: 'commitEraseDirect', pageId: 'p1' }]);
+  expect(getWorkspaceSession(store, 10)?.mode).not.toBe('eraseDirect');
+  const next = pencil(store, 'down', { pressure: 1, hit: { ...pageHit, localX: 90, localY: 80 } });
+  expect(next.effects.slice(1)).toEqual([{ type: 'beginPenOverlay', pageId: 'p1', x: 90, y: 80, pressure: 1 }]);
 });

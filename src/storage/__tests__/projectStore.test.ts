@@ -1,3 +1,4 @@
+import { describe, expect, test } from 'vitest';
 import {
   createProject,
   deleteProject,
@@ -179,4 +180,23 @@ describe('startup GC', () => {
     expect(await db.getRaster('ghost:page:x')).toBeUndefined();
     expect(await db.getMeta(document.projectId)).toBeDefined();
   });
+});
+
+test('複製を改名し原本を削除しても、起動時の整理後に複製の全画像が読める', async () => {
+  const db = new MemoryStorageDatabase();
+  const storage = { db, opfs: new MemoryOpfsStorage() };
+  const { meta } = await createProject('原本', 3, storage);
+  const copy = await duplicateProject(meta.id, storage);
+  await renameProject(copy.id, '第二稿', storage);
+  await deleteProject(meta.id, storage);
+  await runStartupGc(storage);
+
+  // 一覧だけ残り、文書や画像が消えた状態も検出する。
+  expect((await listProjects(storage)).map(item => item.id)).toEqual([copy.id]);
+  const restored = await loadDocument(copy.id, storage);
+  expect(restored?.name).toBe('第二稿');
+  expect(restored?.workspaceOrder).toHaveLength(3);
+  for (const id of collectRasterIds(restored!)) {
+    expect(await db.liveRaster(id)).toBeDefined();
+  }
 });

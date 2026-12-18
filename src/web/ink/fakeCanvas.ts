@@ -417,8 +417,8 @@ export class FakeOffscreenCanvas {
     this.pixels.set(key, color);
   }
 
-  getContext(type: '2d'): FakeCanvas2DContext | null {
-    return type === '2d' ? this.ctx : null;
+  getContext(_type: '2d'): FakeCanvas2DContext {
+    return this.ctx;
   }
 
   async convertToBlob(): Promise<Blob> {
@@ -473,7 +473,7 @@ export function encodedRasterDimensions(
  */
 export function tryDecodeInkSnapshot(
   buffer: ArrayBuffer,
-): { width: number; height: number; data: Uint8ClampedArray } | null {
+): { width: number; height: number; data: Uint8ClampedArray<ArrayBuffer> } | null {
   if (buffer.byteLength < 8 || isPngBuffer(buffer)) {
     return null;
   }
@@ -494,7 +494,7 @@ export function tryDecodeInkSnapshot(
   };
 }
 
-export function decodeFakePng(buffer: ArrayBuffer): { width: number; height: number; data: Uint8ClampedArray } {
+export function decodeFakePng(buffer: ArrayBuffer): { width: number; height: number; data: Uint8ClampedArray<ArrayBuffer> } {
   const decoded = tryDecodeInkSnapshot(buffer);
   if (!decoded) {
     throw new Error('invalid ink snapshot buffer');

@@ -1,4 +1,3 @@
-import { ipadDebugLog } from '@/src/web/ipadDebugLog';
 import { isLanPackCode, isLanPackRtcBase, lanPackApiUrl } from './hubUrl';
 import { mintRtcCode, probeRtc, releaseRtcCode, sendRtcZip, waitRtcZip } from './rtcTransport';
 
@@ -13,6 +12,7 @@ async function lanPackFetch(
   const timer = setTimeout(() => ac.abort(), timeoutMs);
   const outer = init.signal;
   const onOuterAbort = () => ac.abort();
+  if (outer?.aborted) ac.abort();
   outer?.addEventListener('abort', onOuterAbort);
   try {
     return await fetch(url, { ...init, cache: init.cache ?? 'no-store', signal: ac.signal });
@@ -101,6 +101,7 @@ export async function getLanPackZip(
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), LAN_PACK_FETCH_TIMEOUT_MS);
   const onOuterAbort = () => ac.abort();
+  if (signal?.aborted) ac.abort();
   signal?.addEventListener('abort', onOuterAbort);
   try {
     const response = await fetch(lanPackApiUrl(hubBase, `/api/lan-pack/${code}`), {
@@ -121,14 +122,4 @@ export async function getLanPackZip(
     clearTimeout(timer);
     signal?.removeEventListener('abort', onOuterAbort);
   }
-}
-
-export function logLanPack(message: string, data: Record<string, unknown>): void {
-  ipadDebugLog({
-    sessionId: 'lan-pack',
-    hypothesisId: 'lan-pack',
-    location: 'lanPack/client.ts',
-    message,
-    data,
-  });
 }

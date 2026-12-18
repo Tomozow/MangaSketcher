@@ -199,3 +199,55 @@ test('共通ストックへの一括保存が失敗したら作品を変更し�
   expect(dispatch).not.toHaveBeenCalled();
   expect(await shelf()).toEqual([]);
 });
+
+test('07E コマを作品間で移動し、保存失敗・再試行・履歴往復後に画像と付属文字を照合', async () => {
+  const db = new MemoryStorageDatabase();
+  const ids = sequentialIds('transfer');
+  const a = createEditorDocument({ projectId: 'alpha', name: 'A', pageCount: 1, ids });
+  const b = createEditorDocument({ projectId: 'beta', name: 'B', pageCount: 1, ids });
+  const clip = { id: 'panel', rasterId: 'alpha:clip:panel', x: 5, y: 6, scale: 2, rotation: 0.5 };
+  const text = { id: 'line', content: '台詞', box: { x: 7, y: 9, width: 20, height: 30 }, fontSize: 12, color: 'black' };
+  a.pasteboardClips.push(clip);
+  a.pasteboardTexts.push(text);
+  const [material] = droppedMaterials(a, [{ type: 'moveClipToStock', clipId: clip.id, x: 0, y: 0,
+    attachedTexts: [{ textId: text.id, offsetX: 2, offsetY: 3 }] }]);
+  const bytes = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10, 42).buffer;
+  const source = new AutosaveManager({ db, getEncodedPng: () => new Map([[clip.rasterId, bytes]]) });
+  source.scheduleSave(a, [clip.rasterId], false);
+  await source.flushRouteLeave();
+  const original = (await db.liveRaster(clip.rasterId))!;
+  await depositSharedStock([{ id: 'transfer', label: 'A', time: 1, material, png: new Blob([original]) }],
+    action => source.scheduleSave(reduceEditorDocument(a, action, ids), [], false));
+  await source.flushRouteLeave();
+  source.dispose();
+  const [row] = await shelf();
+  const copied = copyMaterial(row.material, b.projectId);
+  if (copied.kind !== 'clip') throw Error('コマが必要');
+  const raster = copied.clip.rasterId;
+  const images = new Map([[raster, await row.png.arrayBuffer()]]);
+  const dest = new AutosaveManager({ db, getEncodedPng: () => images, onCommitted: createSharedStockCommit() });
+  const next = reduceEditorDocument(b, { type: 'importStock', sourceId: row.id, material: copied, x: 0, y: 0 }, ids);
+  const history = pushEditorHistory(createEditorHistory(b), next, new Map(), false);
+  db.beforeCommit = async () => { throw Error('保存失敗'); };
+  dest.scheduleSave(history.present, [raster], false);
+  await expect(dest.flushRouteLeave()).rejects.toThrow('保存失敗');
+  expect(await shelf()).toHaveLength(1);
+  db.beforeCommit = null;
+  await dest.flushRouteLeave();
+  expect(await shelf()).toEqual([]);
+  const ink = { captureRaster: vi.fn(), restoreRaster: vi.fn(), invalidateThumb: vi.fn() };
+  const undone = undoEditorHistory(history, ink)!;
+  dest.scheduleSave(undone.present, [], false);
+  await dest.flushRouteLeave();
+  expect(await (await shelf())[0].png.arrayBuffer()).toEqual(bytes);
+  dest.scheduleSave(redoEditorHistory(undone, ink)!.present, [raster], false);
+  await dest.flushRouteLeave();
+  dest.dispose();
+  const from = (await db.getDocument('alpha'))!;
+  const to = (await db.getDocument('beta'))!;
+  expect([from.pasteboardClips, from.pasteboardTexts, from.stock, await shelf()]).toEqual([[], [], [], []]);
+  expect(to.pasteboardClips).toEqual([copied.clip]);
+  expect(to.pasteboardTexts).toEqual([{ ...text, id: copied.texts[0].id }]);
+  expect(to.stock).toMatchObject([{ clipId: copied.clip.id, attachedTexts: copied.offsets }]);
+  expect(await db.liveRaster(raster)).toEqual(bytes);
+});

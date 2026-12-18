@@ -26,8 +26,7 @@ export function legacyProjectIdFromPathname(pathname: string): string | null {
     return null;
   }
   try {
-    const id = decodeURIComponent(match[1]);
-    return isValidProjectId(id) ? id : null;
+    return projectIdFromSearchParam(decodeURIComponent(match[1]));
   } catch {
     return null;
   }

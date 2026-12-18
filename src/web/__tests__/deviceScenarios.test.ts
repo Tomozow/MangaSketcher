@@ -72,6 +72,8 @@ function finger(
     isPrimary: true,
     selectedPageId: null,
     selectedClipId: null,
+    worldX: overrides.x ?? 0,
+    worldY: overrides.y ?? 0,
     ...noopClip,
     ...overrides,
   });
@@ -95,6 +97,8 @@ function pencil(
     isPrimary: true,
     selectedPageId: null,
     selectedClipId: null,
+    worldX: overrides.x ?? 0,
+    worldY: overrides.y ?? 0,
     ...noopClip,
     ...overrides,
   });
@@ -545,7 +549,7 @@ describe('§13.2 実機利用シナリオ（自動契約。Pencil 実機合格�
     });
     manager.notifyEncodingStarted(rasterId);
     expect(manager.getStatus()).toEqual({ unsaved: true, encodingCount: 1 });
-    manager.notifyEncodingComplete(rasterId);
+    manager.notifyEncodingComplete(rasterId, new ArrayBuffer(0));
     expect(manager.getStatus().encodingCount).toBe(0);
 
     manager.scheduleSave(doc, [rasterId], false);

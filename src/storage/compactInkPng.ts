@@ -84,7 +84,7 @@ function encodePng(samples: Uint8Array, width: number, height: number, colorType
     pngChunk('IDAT', idat),
     pngChunk('IEND', new Uint8Array(0)),
   ]);
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  return bytes.slice().buffer;
 }
 
 export function encodeInkRgbaPng(rgba: Uint8Array, width: number, height: number): ArrayBuffer {

@@ -7,7 +7,7 @@ export type ProjectImportWorkerRequest = {
   newProjectId: string;
 };
 
-export type ProjectImportWorkerProgress = Extract<ProjectImportProgress, { phase: 'unzip' | 'normalize' }>;
+export type ProjectImportWorkerProgress = ProjectImportProgress & { phase: 'unzip' | 'normalize' };
 
 export type ProjectImportWorkerResponse =
   | ({ type: 'progress' } & ProjectImportWorkerProgress)

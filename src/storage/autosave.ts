@@ -8,7 +8,6 @@ import { cloneEditorDocument } from './editorDocument';
 import type { StorageDatabase } from './idb';
 import { getDefaultStorageDatabase } from './idb';
 import { requestPersistentStorage } from './persistentStorage';
-import { ipadDebugLog } from '@/src/web/ipadDebugLog';
 import { collectRasterIds } from './rasterIds';
 
 export type AutosaveStatus = {
@@ -379,19 +378,6 @@ export class AutosaveManager {
     } catch (err) {
       this.requeueFailedJob(job);
       this.setFailures(this.failures + 1);
-      // #region agent log
-      ipadDebugLog({
-        sessionId: 'adcc47',
-        ingest: 'http://127.0.0.1:7901/ingest/54982627-aba6-43f1-b873-18d991fc1426',
-        hypothesisId: 'F',
-        location: 'autosave.ts:executeJob',
-        message: 'executeJob failed',
-        data: {
-          name: err instanceof Error ? err.name : typeof err,
-          msg: err instanceof Error ? err.message : String(err),
-        },
-      });
-      // #endregion
       throw err;
     } finally {
       this.runningJob = null;

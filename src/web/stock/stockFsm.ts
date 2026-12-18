@@ -151,8 +151,7 @@ function stepFinger(
 
     const dist = Math.hypot(input.x - session.startX, input.y - session.startY);
     if (dist >= PAN_SLOP) {
-      const canDragThumb = session.hit.kind === 'thumb' && policy.dragPage;
-      if (canDragThumb) {
+      if (session.hit.kind === 'thumb' && policy.dragPage) {
         return {
           session: { mode: 'dragPage', kind: session.kind, pageId: session.hit.pageId },
           effects: [{ type: 'dragPage', pageId: session.hit.pageId }],

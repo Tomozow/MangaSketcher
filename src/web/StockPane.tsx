@@ -53,7 +53,6 @@ import { fitStockTextThumbFontSize, STOCK_TEXT_THUMB_BASE_PX, STOCK_TEXT_THUMB_F
 import type { StockHit } from '@/src/web/stock/types';
 import { clipWorldAabb } from '@/src/web/clip/clipGeometry';
 import { textWorldBox } from '@/src/web/gestures/elementInteraction';
-import { ipadDebugLog } from '@/src/web/ipadDebugLog';
 import { styles } from './editorStyles';
 import {
   isCrossPaneDragMove,
@@ -61,84 +60,6 @@ import {
   type WorkspaceGrab,
 } from './workspaceGrab';
 
-// #region agent log
-const DEBUG_STOCK_FREE_INGEST =
-  'http://127.0.0.1:7901/ingest/54982627-aba6-43f1-b873-18d991fc1426';
-
-function debugStockFreeViewport() {
-  const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-  return {
-    innerW: typeof window !== 'undefined' ? window.innerWidth : 0,
-    innerH: typeof window !== 'undefined' ? window.innerHeight : 0,
-    vvOffsetLeft: vv?.offsetLeft ?? 0,
-    vvOffsetTop: vv?.offsetTop ?? 0,
-    vvPageLeft: vv?.pageLeft ?? 0,
-    vvPageTop: vv?.pageTop ?? 0,
-    vvScale: vv?.scale ?? 1,
-    vvW: vv?.width ?? 0,
-    vvH: vv?.height ?? 0,
-  };
-}
-
-function debugStockFreeGeom(
-  clientX: number,
-  clientY: number,
-  surface: HTMLElement | null,
-  panX: number,
-  panY: number,
-  zoom: number,
-  itemKey: string | null,
-) {
-  const surfaceRect = surface?.getBoundingClientRect() ?? null;
-  const transformEl = surface?.querySelector(`.${styles.stockTransform}`) as HTMLElement | null;
-  const transformRect = transformEl?.getBoundingClientRect() ?? null;
-  const itemEl = itemKey
-    ? (document.querySelector(`[data-stock-item-key="${itemKey}"]`) as HTMLElement | null)
-    : null;
-  const itemRect = itemEl?.getBoundingClientRect() ?? null;
-  const localX = surfaceRect ? clientX - surfaceRect.left : null;
-  const localY = surfaceRect ? clientY - surfaceRect.top : null;
-  const rawWorld =
-    localX != null && localY != null && zoom !== 0
-      ? { x: (localX - panX) / zoom, y: (localY - panY) / zoom }
-      : null;
-  return {
-    surface: surfaceRect
-      ? { left: surfaceRect.left, top: surfaceRect.top, w: surfaceRect.width, h: surfaceRect.height }
-      : null,
-    transform: transformRect
-      ? {
-          left: transformRect.left,
-          top: transformRect.top,
-          w: transformRect.width,
-          h: transformRect.height,
-        }
-      : null,
-    itemRect: itemRect
-      ? {
-          left: itemRect.left,
-          top: itemRect.top,
-          w: itemRect.width,
-          h: itemRect.height,
-          cx: itemRect.left + itemRect.width / 2,
-          cy: itemRect.top + itemRect.height / 2,
-        }
-      : null,
-    localX,
-    localY,
-    rawWorld,
-    pointerToItemTL: itemRect
-      ? { x: clientX - itemRect.left, y: clientY - itemRect.top }
-      : null,
-    pointerToItemCenter: itemRect
-      ? {
-          x: clientX - (itemRect.left + itemRect.width / 2),
-          y: clientY - (itemRect.top + itemRect.height / 2),
-        }
-      : null,
-  };
-}
-// #endregion
 
 const GRID_THUMB_BASE_PX = 56;
 const GRID_THUMB_MIN_PX = 36;
@@ -569,20 +490,8 @@ export function StockPane({
   const [dragPointer, setDragPointer] = useState<{ x: number; y: number } | null>(null);
   const [overStockUi, setOverStockUi] = useState(false);
   const [stockDeleteKey, setStockDeleteKey] = useState<string | null>(null);
+  const stockFreeGrabRef = useRef<{ key: string; grabOffsetWorldX: number; grabOffsetWorldY: number } | null>(null);
   const [stockGrabScreen, setStockGrabScreen] = useState<{ key: string; x: number; y: number } | null>(null);
-  // #region agent log
-  const stockFreeGrabRef = useRef<{
-    key: string;
-    itemX: number;
-    itemY: number;
-    grabOffsetWorldX: number;
-    grabOffsetWorldY: number;
-    grabOffsetScreenX: number;
-    grabOffsetScreenY: number;
-    itemRectW: number;
-    itemRectH: number;
-  } | null>(null);
-  // #endregion
 
   const docRef = useRef(doc);
   docRef.current = doc;
@@ -651,6 +560,7 @@ export function StockPane({
     if (el) {
       el.style.transform = stockTransformCss(present.stockPanX, present.stockPanY, present.stockZoom);
     }
+    return undefined;
   }, [paneLayout]);
 
   useLayoutEffect(() => {
@@ -710,50 +620,17 @@ export function StockPane({
       return;
     }
     const view = liveViewRef.current;
-    const geom = debugStockFreeGeom(
-      clientX,
-      clientY,
-      surfaceRef.current,
-      view.panX,
-      view.panY,
-      view.zoom,
-      itemKey,
-    );
+    // つかんだ位置を画面と台紙の両座標で保持する。
+    const rect = document.querySelector(`[data-stock-item-key="${itemKey}"]`)?.getBoundingClientRect();
+    const grabOffsetScreenX = rect ? clientX - rect.left : 0;
+    const grabOffsetScreenY = rect ? clientY - rect.top : 0;
     const zoom = view.zoom || 1;
-    const grabOffsetScreenX = geom.itemRect ? clientX - geom.itemRect.left : 0;
-    const grabOffsetScreenY = geom.itemRect ? clientY - geom.itemRect.top : 0;
     stockFreeGrabRef.current = {
       key: itemKey,
-      itemX: item.x,
-      itemY: item.y,
       grabOffsetWorldX: grabOffsetScreenX / zoom,
       grabOffsetWorldY: grabOffsetScreenY / zoom,
-      grabOffsetScreenX,
-      grabOffsetScreenY,
-      itemRectW: geom.itemRect?.w ?? 0,
-      itemRectH: geom.itemRect?.h ?? 0,
     };
     setStockGrabScreen({ key: itemKey, x: grabOffsetScreenX, y: grabOffsetScreenY });
-    // #region agent log
-    ipadDebugLog({
-      sessionId: '18f9a4',
-      ingest: DEBUG_STOCK_FREE_INGEST,
-      runId: 'post-fix',
-      hypothesisId: 'A',
-      location: 'StockPane.tsx:grabDown',
-      message: 'stock free grab down',
-      timestamp: Date.now(),
-      data: {
-        key: itemKey,
-        pointer: { x: clientX, y: clientY },
-        item: { x: item.x, y: item.y },
-        liveView: view,
-        grabOffsetWorld: { x: grabOffsetScreenX / zoom, y: grabOffsetScreenY / zoom },
-        grabOffsetScreen: { x: grabOffsetScreenX, y: grabOffsetScreenY },
-        geom,
-      },
-    });
-    // #endregion
   }, []);
 
   const applyStockEffects = useCallback(
@@ -849,32 +726,12 @@ export function StockPane({
         if (effect.type === 'dragPage') {
           setStockDeleteKey(null);
           onShowPageDeleteRef.current?.(null);
-          // #region agent log
           if (present.stockLayout === 'free' && present.stockPane !== 'trash') {
             const pos = [...pipeline.store.fingerPositions.values()].at(-1);
             if (pos && stockFreeGrabRef.current?.key !== effect.pageId) {
               captureStockFreeGrab(pos.x, pos.y, effect.pageId);
             }
-            const grab = stockFreeGrabRef.current;
-            ipadDebugLog({
-              sessionId: '18f9a4',
-              ingest: DEBUG_STOCK_FREE_INGEST,
-              runId: 'post-fix',
-              hypothesisId: 'A',
-              location: 'StockPane.tsx:dragStart',
-              message: 'stock free drag start',
-              timestamp: Date.now(),
-              data: {
-                key: effect.pageId,
-                pointer: pos ?? null,
-                liveView: liveViewRef.current,
-                grab,
-                docPan: { x: present.stockPanX, y: present.stockPanY },
-                docZoom: present.stockZoom,
-              },
-            });
           }
-          // #endregion
         }
       }
       if (batch.draggedPageId !== undefined) {
@@ -1180,67 +1037,8 @@ export function StockPane({
             ? { x: storedGrab.grabOffsetWorldX, y: storedGrab.grabOffsetWorldY }
             : undefined;
         const { x, y } = stockWorld(thumbSize, grabOffset);
-        // #region agent log
-        {
-          const view = liveViewRef.current;
-          const geom = debugStockFreeGeom(
-            clientX,
-            clientY,
-            stockSurface,
-            view.panX,
-            view.panY,
-            view.zoom,
-            stockDragId,
-          );
-          const grabDrop =
-            storedGrab && geom.rawWorld
-              ? {
-                  x: geom.rawWorld.x - storedGrab.grabOffsetWorldX,
-                  y: geom.rawWorld.y - storedGrab.grabOffsetWorldY,
-                }
-              : null;
-          const predictedTL = geom.surface
-            ? {
-                x: geom.surface.left + view.panX + x * view.zoom,
-                y: geom.surface.top + view.panY + y * view.zoom,
-              }
-            : null;
-          const grabPointError =
-            predictedTL && storedGrab
-              ? {
-                  x: predictedTL.x + storedGrab.grabOffsetScreenX - clientX,
-                  y: predictedTL.y + storedGrab.grabOffsetScreenY - clientY,
-                }
-              : null;
-          ipadDebugLog({
-            sessionId: '18f9a4',
-            ingest: DEBUG_STOCK_FREE_INGEST,
-            runId: 'post-fix',
-            hypothesisId: 'A',
-            location: 'StockPane.tsx:freeDrop',
-            message: 'stock free drop',
-            timestamp: Date.now(),
-            data: {
-              key: stockDragId,
-              kind: stockDrag.kind,
-              origin: grabOffset ? 'grab' : 'center',
-              pointer: { x: clientX, y: clientY },
-              liveView: view,
-              thumbSize,
-              drop: { x, y },
-              grab: storedGrab,
-              grabDrop,
-              dropMinusGrab: grabDrop ? { x: x - grabDrop.x, y: y - grabDrop.y } : null,
-              predictedTL,
-              grabPointError,
-              geom,
-              vv: debugStockFreeViewport(),
-            },
-          });
-          stockFreeGrabRef.current = null;
-          setStockGrabScreen(null);
-        }
-        // #endregion
+        stockFreeGrabRef.current = null;
+        setStockGrabScreen(null);
         if (stockDrag.kind === 'page') {
           for (const action of placeStockPage(
             stockDrag.pageId,

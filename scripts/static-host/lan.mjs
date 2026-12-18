@@ -1,45 +1,9 @@
 import { createServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { CA_PORT, HTTPS_PORT, certPaths, ensureLanLeaf, lanIPv4s } from '../lanHttpsShared.mjs';
 import { handleLanPack, sweepLanPackDir } from './lanPackHub.mjs';
-
-function persistDebugLog(repoRoot, raw) {
-  const lines = String(raw)
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
-  for (const line of lines) {
-    let sessionId = 'ipad';
-    let ingest = process.env.CURSOR_DEBUG_INGEST ?? '';
-    try {
-      const parsed = JSON.parse(line);
-      if (typeof parsed.sessionId === 'string' && parsed.sessionId.length > 0) {
-        sessionId = parsed.sessionId;
-      }
-      if (typeof parsed.ingest === 'string' && parsed.ingest.length > 0) {
-        ingest = parsed.ingest;
-      }
-    } catch {
-      // keep defaults
-    }
-    try {
-      appendFileSync(join(repoRoot, `debug-${sessionId}.log`), `${line}\n`);
-      mkdirSync(join(repoRoot, '.cursor'), { recursive: true });
-      appendFileSync(join(repoRoot, '.cursor', `debug-${sessionId}.log`), `${line}\n`);
-    } catch {
-      // ignore disk errors
-    }
-    if (ingest) {
-      fetch(ingest, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': sessionId },
-        body: line,
-      }).catch(() => {});
-    }
-  }
-}
 
 function pemToMobileconfig(pem, displayName) {
   const derB64 = pem
@@ -324,16 +288,6 @@ export async function startLanServers(repoRoot, proxyToServe) {
           'Cache-Control': 'no-store',
         });
         res.end(JSON.stringify({ caPageUrl: `http://${ip}:${CA_PORT}/` }));
-        return;
-      }
-      if (req.method === 'POST' && url.pathname === '/api/debug-log') {
-        const chunks = [];
-        req.on('data', (chunk) => chunks.push(chunk));
-        req.on('end', () => {
-          persistDebugLog(repoRoot, Buffer.concat(chunks).toString('utf8'));
-          res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-          res.end('ok');
-        });
         return;
       }
       if (await handleLanPack(req, res, { repoRoot })) {

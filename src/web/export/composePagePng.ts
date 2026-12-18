@@ -7,8 +7,15 @@ import { WorkspaceExportError } from './errors';
 
 export type ExportCanvas = OffscreenCanvas | HTMLCanvasElement;
 
+// 通常のキャンバスとオフスクリーンの両方から描画コンテキストを取得する。
+export function exportContext2D(canvas: {
+  getContext(type: '2d'): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+}) {
+  return canvas.getContext('2d');
+}
+
 export type ExportComposeContext = {
-  fillStyle: string;
+  fillStyle: CanvasFillStrokeStyles['fillStyle'];
   fillRect(x: number, y: number, w: number, h: number): void;
   drawImage(image: CanvasImageSource, dx: number, dy: number, dw: number, dh: number): void;
   imageSmoothingEnabled?: boolean;
@@ -25,7 +32,7 @@ export type ExportComposeContext = {
   font: string;
   textBaseline: CanvasTextBaseline;
   textAlign: CanvasTextAlign;
-  strokeStyle?: string;
+  strokeStyle?: CanvasFillStrokeStyles['strokeStyle'];
   lineWidth?: number;
   lineJoin?: CanvasLineJoin;
   miterLimit?: number;
@@ -168,11 +175,11 @@ function paintThenEncode(
   },
   encode: (canvas: ExportCanvas) => Promise<Uint8Array>,
 ): Promise<Uint8Array> {
-  const ctx = input.canvas.getContext('2d');
+  const ctx = exportContext2D(input.canvas);
   if (!ctx) {
     throw new WorkspaceExportError();
   }
-  paintExportPageLayers(ctx as unknown as ExportComposeContext, {
+  paintExportPageLayers(ctx, {
     width: input.width,
     height: input.height,
     template: input.template,

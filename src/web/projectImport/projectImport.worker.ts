@@ -23,7 +23,7 @@ scope.onmessage = (event: MessageEvent) => {
       const prepared = await prepareImportedProjectFromZip(zipBytes, msg.newProjectId, {
         onProgress: (progress) => {
           if (progress.phase === 'unzip' || progress.phase === 'normalize') {
-            scope.postMessage({ type: 'progress', ...progress });
+            scope.postMessage({ type: 'progress', ...progress, phase: progress.phase });
           }
         },
       });

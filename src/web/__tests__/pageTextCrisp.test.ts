@@ -34,6 +34,6 @@ describe('textWrapEmStyle', () => {
     expect(style.fontSize).toBe(14.4);
     expect(style.transform).toBe('scale(0.5)');
     expect(style.transformOrigin).toBe('0 0');
-    expect(style['--ms-screen-px' as string]).toBe('1');
+    expect(style['--ms-screen-px']).toBe('1');
   });
 });

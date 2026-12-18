@@ -3,7 +3,6 @@
 - 地位: 実装契約。曖昧語（適宜・将来・TBD）は欠陥とする
 - 日付: 2026-09-05
 - 関係: 画面向け書き出し（`docs/export-formats-spec.md`）は端末内完結のまま。本機能は **作品一覧からの複製転送** であり、書き出しパネルには出さない
-- デバッグ: クライアントは `ipadDebugLog` のみ。`127.0.0.1` / `localhost` へ生 `fetch` しない（iPad からは届かない）
 - この作業のために静的ビルド（`build:static` / `out/` 再生成）は走らせない。検証は既存 `out/` + `start:https-lan` と `dev:ipad`
 
 ---
@@ -55,7 +54,7 @@ UI 注意文（一字一句）:
 
 ## 5. ハブ
 
-- 置き場: **`scripts/static-host/lan.mjs` のみ**。既存 `POST /api/debug-log` と同様、`proxyToServe` より前
+- 置き場: **`scripts/static-host/lan.mjs` のみ**。`proxyToServe` より前
 - :3443 は `0.0.0.0`。:3001 は `127.0.0.1` のみ
 - パック本体: リポジトリ直下 `.lan-transfer/`（**gitignore**）。`{code}.zip` とメタ。壊れたメタ／メタ無しの zip・part だけ掃除（作成時・アクセス時・サーバ起動時）
 - メモリに ZIP 全体を載せない。**ディスクへストリーム**。`Content-Length` が無い／200MB 超は **413**
@@ -82,7 +81,6 @@ UI 注意文（一字一句）:
 
 `:code` は 3 桁数字のみ。それ以外は 404。桁が違う古い転送ファイルはアクセス時に掃除。
 
-既存 `POST /api/debug-log` の CORS は変えない（同一オリジン想定のまま）。
 
 ### 5.3 CORS
 
@@ -188,6 +186,5 @@ iPad → `:3443` は同一オリジンなので CORS 不要。
 5. UI は ProjectList のみ
 6. CORS は動的列挙、`*` 禁止
 7. サーバはディスクへストリーム
-8. デバッグは `ipadDebugLog`
 9. 静的ビルドをこの作業で走らせない
 10. 組み合わせ 1 のエラー文に `start:https-lan` と `dev:ipad` を含める

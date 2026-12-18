@@ -8,7 +8,7 @@ node_modules/
 .next-export/
 out/
 out-backup/
-publish/
+/publish/
 .publish-staging/
 .static-export-park/
 .out-publish-tmp/
@@ -64,9 +64,21 @@ coverage/
 # npm pack leftovers
 *.tgz
 
-# dedicated Chrome profile used by start-static.bat
+# 静的配信の専用 Chrome プロファイル
 .chrome-static-profile/
 
 # LAN pack transfer hub (TTL zip + meta)
 .lan-transfer/
+
+# 調査ログ・比較用の一時出力
+*.log
+.tmp/
+__pycache__/
+*.pyc
+docs/archify/*.visual-check.*
+sample/_analysis/*_output.txt
+sample/_experiments/*report*.json
+sample/_experiments/*diff*.json
+sample/_experiments/_template_build_temp.clip
+sample/_experiments/template_review/
 

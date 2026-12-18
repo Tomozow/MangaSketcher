@@ -1,11 +1,13 @@
+import { bindEditorLifecycle } from '../../web/editorLifecycle';
+import { AutosaveManager } from '../autosave';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { createEditorDocument, sequentialIds } from '../../domain/document';
 import { loadEditorBoot } from '../editorBoot';
 import { documentRasterKey } from '../generationSnapshot';
-import { BrowserStorageDatabase, PRE_V3_DOCUMENTS } from '../idb';
+import { BrowserStorageDatabase, isDefaultStorageReleased, releaseDefaultStorageDatabase, setDefaultStorageDatabase, PRE_V3_DOCUMENTS } from '../idb';
 import { runStartupGc } from '../projectStore';
 import { MemoryOpfsStorage } from '../testUtils/memoryOpfs';
 import { DB_NAME, type EditorDocument, type ProjectMeta } from '../types';
@@ -254,4 +256,37 @@ describe('upgrade from a version-2 database', () => {
     await db.commitDocumentGeneration({ document: doc(), meta: meta(doc()), rasters: new Map([[A, png(1)], [B, png(2)]]) });
     expect(await readPreV3('documents')).toBeUndefined();
   });
+});
+
+test.each([true, false])('08E 連続保存後に原稿と画像で起動する（接続済み %s）', async connected => {
+  const db = new BrowserStorageDatabase();
+  const images = new Map([[A, png(7)], [B, png(8)]]);
+  if (connected) await db.getDocument('p');
+  setDefaultStorageDatabase(db);
+  const manager = new AutosaveManager({ getEncodedPng: () => images });
+  const page = Object.assign(new EventTarget(), { visibilityState: 'hidden' as const });
+  const host = new EventTarget();
+  const pending: Promise<void>[] = [];
+  const writes = vi.spyOn(db, 'putLiveAtomic');
+  const unbind = bindEditorLifecycle(page, host, () => {
+    manager.scheduleSave(doc('中断直前'), [A, B], false);
+    manager.flushHidden();
+    pending.push(manager.flushRouteLeave());
+  }, vi.fn());
+  page.dispatchEvent(new Event('visibilitychange'));
+  host.dispatchEvent(new Event('pagehide'));
+  expect(isDefaultStorageReleased()).toBe(true);
+  unbind();
+  expect(writes).toHaveBeenCalledTimes(2);
+  await Promise.all([...pending, ...writes.mock.results.map(result => result.value)]);
+  manager.dispose();
+  releaseDefaultStorageDatabase();
+  const reopened = new BrowserStorageDatabase();
+  const boot = await loadEditorBoot('p', { db: reopened, opfs: new MemoryOpfsStorage() });
+  expect(boot?.document.name).toBe('中断直前');
+  for (const [id, bytes] of images) {
+    expect(boot?.encodedPng.get(id)).toEqual(bytes);
+    expect(await liveRaster(reopened, id)).toEqual(bytes);
+  }
+  reopened.close();
 });

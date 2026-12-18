@@ -116,10 +116,10 @@ export function textWrapEmStyle(
   rw: number,
   rh: number,
   crispZoom = 1,
-): CSSProperties {
+): PageTextStyle {
   const fs = Math.max(1, fontPx);
   const zoom = pageTextCrispZoom(crispZoom, true);
-  const style: CSSProperties = {
+  const style: PageTextStyle = {
     left: rasterPct(box.x, rw),
     top: rasterPct(box.y, rh),
     width: `${box.width / fs}em`,
@@ -129,7 +129,7 @@ export function textWrapEmStyle(
   if (zoom > 1) {
     style.transform = `scale(${1 / zoom})`;
     style.transformOrigin = '0 0';
-    style['--ms-screen-px' as string] = '1';
+    style['--ms-screen-px'] = '1';
   }
   return style;
 }
@@ -603,3 +603,5 @@ export function PageTextOverlay(_props: PageTextOverlayProps) {
 }
 
 export { PAGE_DISPLAY_H };
+
+type PageTextStyle = CSSProperties & { '--ms-screen-px'?: string };

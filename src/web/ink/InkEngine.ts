@@ -197,7 +197,7 @@ export class InkEngine {
     const pngLen = png?.byteLength ?? 0;
     if (!hadEncoded) {
       this.noteEncodedPng(rasterId, png ?? new ArrayBuffer(0));
-    } else if (pngLen > 0 && prevLen === 0) {
+    } else if (png && pngLen > 0 && prevLen === 0) {
       this.noteEncodedPng(rasterId, png);
     }
     if (!this.rasterDimensions.has(rasterId)) {

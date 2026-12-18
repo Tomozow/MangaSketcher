@@ -47,8 +47,6 @@ const nextConfig: NextConfig = {
     return config;
   },
   typescript: {
-    // Pre-existing src/web type errors must not block Next boot or static export.
-    ignoreBuildErrors: true,
     tsconfigPath: './tsconfig.next.json',
   },
 };

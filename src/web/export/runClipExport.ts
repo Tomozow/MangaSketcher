@@ -220,55 +220,58 @@ function driveClipWorker(
     onProgress?: (progress: ExportProgress) => void;
   },
 ): Promise<Blob> {
-  return new Promise<Blob>((resolve, reject) => {
-    if (ctx.signal) {
-      if (ctx.signal.aborted) {
-        reject(new WorkspaceExportAbortedError());
-        return;
-      }
-      ctx.signal.addEventListener(
-        'abort',
-        () => reject(new WorkspaceExportAbortedError()),
-        { once: true },
-      );
-    }
+  throwIfAborted(ctx.signal);
+  let onAbort: () => void;
+  const result = new Promise<Blob>((resolve, reject) => {
+    onAbort = () => reject(new WorkspaceExportAbortedError());
+    ctx.signal?.addEventListener('abort', onAbort, { once: true });
     worker.onerror = () => reject(new ClipWorkerCrashedError());
     worker.onmessage = (event) => {
-      const msg: ClipWorkerResponse = event.data;
-      switch (msg.type) {
-        case 'need-ink': {
-          const pageId = ctx.pageIds[msg.index];
-          const page = pageId ? ctx.snapshot.pages[pageId] : undefined;
-          if (!page) {
-            reject(new WorkspaceExportError());
-            return;
+      // インク取得などの例外でもワーカーと監視を解放する。
+      try {
+        const msg: ClipWorkerResponse = event.data;
+        switch (msg.type) {
+          case 'need-ink': {
+            const pageId = ctx.pageIds[msg.index];
+            const page = pageId ? ctx.snapshot.pages[pageId] : undefined;
+            if (!page) {
+              reject(new WorkspaceExportError());
+              return;
+            }
+            const captured = ctx.inkEngine.captureRasterPng(page.rasterId);
+            if (captured === undefined) {
+              reject(new WorkspaceExportError());
+              return;
+            }
+            if (captured.byteLength > 0 && !isPngBuffer(captured)) {
+              reject(new WorkspaceExportError());
+              return;
+            }
+            const png = captured.byteLength > 0 ? captured : null;
+            worker.postMessage({ type: 'ink', index: msg.index, png }, png ? [png] : []);
+            break;
           }
-          const captured = ctx.inkEngine.captureRasterPng(page.rasterId);
-          if (captured === undefined) {
-            reject(new WorkspaceExportError());
-            return;
-          }
-          if (captured.byteLength > 0 && !isPngBuffer(captured)) {
-            reject(new WorkspaceExportError());
-            return;
-          }
-          const png = captured.byteLength > 0 ? captured : null;
-          worker.postMessage({ type: 'ink', index: msg.index, png }, png ? [png] : []);
-          break;
+          case 'progress':
+            if (!ctx.signal?.aborted) {
+              ctx.onProgress?.({ current: msg.current, total: msg.total });
+            }
+            break;
+          case 'done':
+            resolve(msg.blob);
+            break;
+          case 'error':
+            reject(new WorkspaceExportError(msg.message));
+            break;
         }
-        case 'progress':
-          if (!ctx.signal?.aborted) {
-            ctx.onProgress?.({ current: msg.current, total: msg.total });
-          }
-          break;
-        case 'done':
-          resolve(msg.blob);
-          break;
-        case 'error':
-          reject(new WorkspaceExportError(msg.message));
-          break;
+      } catch (error) {
+        reject(error);
       }
     };
     worker.postMessage(start);
+  });
+  return result.finally(() => {
+    ctx.signal?.removeEventListener('abort', onAbort);
+    worker.onmessage = null;
+    worker.onerror = null;
   });
 }

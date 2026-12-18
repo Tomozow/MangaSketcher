@@ -1,3 +1,6 @@
+import { assignOverlappingTextsToClips } from '../../../domain/stockClipAttach';
+import { createEditorHistory, reduceEditorHistory } from '../../../domain/history';
+import { collectTextIdsInWorldRect, collectTextIdsInWorldPolygon, eligibleScissorsClips } from '../../scissorsTargets';
 import { describe, expect, test, vi } from 'vitest';
 
 import { createEditorDocument, sequentialIds } from '../../../domain/document';
@@ -474,4 +477,53 @@ describe('InkEngine production pixel truth', () => {
     expect(merged.trim).toBeNull();
     expect(engine.hot.has('clip-empty-out')).toBe(false);
   });
+});
+
+test('05 矩形と投げ縄の切抜き、付属文字の退避、結合の取消とゴミ箱復元', () => {
+  const engine = createTestEngine();
+  const ids = sequentialIds('cut');
+  let history = createEditorHistory(createEditorDocument({ projectId: 'cut', name: '原稿', pageCount: 2, ids }));
+  const [first, second] = history.present.workspaceOrder;
+  const page = history.present.pages[first].rasterId;
+  function apply(action: Parameters<typeof reduceEditorHistory>[1]) {
+    history = reduceEditorHistory(history, action, ids);
+    return history.present;
+  }
+  engine.registerRaster(page);
+  const ctx = engine.getHotContext(page)!;
+  ctx.fillRect(5, 5, 4, 4);
+  ctx.fillRect(25, 5, 4, 4);
+  const box = { x: 4, y: 4, width: 10, height: 10 };
+  const polygon = [{ x: 24, y: 4 }, { x: 34, y: 4 }, { x: 34, y: 14 }, { x: 24, y: 14 }];
+  engine.marqueeCut(page, 'rect', box);
+  engine.lassoCut(page, 'lasso', polygon, { ...box, x: 24 });
+  for (const id of ['rect', 'lasso']) {
+    expect(countAlphaPixels(engine.getHotContext(id)!, 4, 4)).toBeGreaterThan(0);
+    apply({ type: 'commitMarqueeCut', pageId: first, clipId: id, rasterId: id, workspaceX: 4, workspaceY: 4 });
+  }
+  expect(countAlphaPixels(ctx, TEST_W, TEST_H)).toBe(0);
+  apply({ type: 'transformClip', clipId: 'rect', scale: 2, rotation: 0.5 });
+  const doc = apply({ type: 'createText', attachment: { kind: 'pasteboard' }, box, content: '台詞' });
+  const text = doc.pasteboardTexts[0];
+  expect(collectTextIdsInWorldRect(doc, [], box)).toEqual([text.id]);
+  const bundle = assignOverlappingTextsToClips([{ clipId: 'rect', originX: 4, originY: 4, hitBox: box }],
+    [{ textId: text.id, box: text.box }]);
+  const stock = apply({ type: 'moveClipToStock', clipId: 'rect', x: 0, y: 0, attachedTexts: bundle.attachedByClip.get('rect') });
+  const merge = { type: 'commitClipMerge' as const, sourceClipIds: ['rect', 'lasso'], clipId: 'both', rasterId: 'merged', x: 0, y: 0 };
+  expect(apply(merge)).toEqual(stock);
+  expect(eligibleScissorsClips(stock).map(c => c.id)).toEqual(['lasso']);
+  expect(collectTextIdsInWorldRect(stock, [], box)).toEqual([]);
+  const back = apply({ type: 'returnStockClip', clipId: 'rect', x: 24, y: 4 });
+  expect(collectTextIdsInWorldPolygon(back, [], polygon)).toEqual([text.id]);
+  apply({ type: 'attachTextToPage', textId: text.id, pageId: first, pageBox: box });
+  apply({ type: 'transferTextToPage', textId: text.id, pageId: second, x: 2, y: 3 });
+  expect(history.present.pages[second].texts[0].content).toBe('台詞');
+  apply({ type: 'detachTextToPasteboard', textId: text.id, workspaceBox: box });
+  expect(apply(merge).pasteboardClips.map(c => c.id)).toEqual(['both']);
+  expect(apply({ type: 'undo' }).pasteboardClips).toEqual(back.pasteboardClips);
+  apply({ type: 'moveClipToStock', clipId: 'rect', x: 0, y: 0, attachedTexts: bundle.attachedByClip.get('rect') });
+  expect(apply({ type: 'deleteStockClip', clipId: 'rect' }).trashClips).toContain('rect');
+  const restored = apply({ type: 'returnTrashClip', clipId: 'rect', x: 30, y: 20 });
+  expect(restored.pasteboardTexts[0]).toMatchObject({ content: '台詞', box: { x: 30, y: 20 } });
+  expect(restored.trashClips).toEqual([]);
 });

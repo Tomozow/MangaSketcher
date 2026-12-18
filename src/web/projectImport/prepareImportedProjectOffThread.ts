@@ -43,8 +43,8 @@ async function prepareOnWorker(
   newProjectId: string,
   onProgress?: (progress: ProjectImportProgress) => void,
 ): Promise<PreparedImportedProject> {
-  const worker = createImportWorker();
   const copy = zip.slice(0);
+  const worker = createImportWorker();
   return new Promise<PreparedImportedProject>((resolve, reject) => {
     let started = false;
     const startTimer = setTimeout(() => {
@@ -91,7 +91,13 @@ async function prepareOnWorker(
     worker.addEventListener('message', onMessage);
     worker.addEventListener('error', onError);
     const request: ProjectImportWorkerRequest = { type: 'start', zip: copy, newProjectId };
-    worker.postMessage(request, [copy]);
+    // 送信時の同期例外でもワーカーを解放する。
+    try {
+      worker.postMessage(request, [copy]);
+    } catch (error) {
+      cleanup();
+      reject(error);
+    }
   });
 }
 
